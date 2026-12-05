@@ -1,4 +1,3 @@
-//useGroupChats
 import { useState, useEffect, useCallback } from "react";
 import {
   getGroupChats,
@@ -49,7 +48,7 @@ export function useGroupChats(token: string | null): UseGroupChatsReturn {
     const optimisticChat: GroupChat = {
       id: tempId,
       name,
-      members: [], 
+      members: [],
       _count: { messages: 0 },
       createdAt: new Date().toISOString(),
     } as unknown as GroupChat;
@@ -60,7 +59,7 @@ export function useGroupChats(token: string | null): UseGroupChatsReturn {
       const realChat = await createGroupChat(token, name);
       // 2. Replace optimistic with real data from server
       setGroupChats((prev) =>
-        prev.map((c) => (c.id === tempId ? realChat : c))
+        prev.map((c) => (c.id === tempId ? realChat : c)),
       );
       return realChat;
     } catch (err) {
@@ -70,7 +69,6 @@ export function useGroupChats(token: string | null): UseGroupChatsReturn {
     }
   };
 
-  
   const handleJoin = async (groupId: string) => {
     if (!token) throw new Error("Not authenticated");
 
@@ -102,10 +100,10 @@ export function useGroupChats(token: string | null): UseGroupChatsReturn {
 
   const handleDelete = async (id: string) => {
     if (!token) throw new Error("Not authenticated");
-    
+
     // Optional: Optimistic delete too
     setGroupChats((prev) => prev.filter((c) => c.id !== id));
-    
+
     try {
       await deleteGroupChat(token, id);
     } catch (err) {

@@ -1,8 +1,8 @@
 import { Worker } from "bullmq";
-import { createBullConnection } from "./redis/redis.js";
+import { createBullConnection } from "../redis/redis.js";
 import { runMessagePipeline } from "./messagePipeline.js";
-import { agentQueue, MessageJobData } from "./queues/queues.js";
-import  {extractMentions}  from "./lib/agentDispatcher.js";
+import { agentQueue, MessageJobData } from "../queues/queues.js";
+import { extractMentions } from "../lib/agentDispatcher.js";
 
 export const messageWorker = new Worker<MessageJobData>(
   "message-pipeline",
@@ -13,7 +13,7 @@ export const messageWorker = new Worker<MessageJobData>(
       tempId,
       groupId,
       content,
-      senderType, 
+      senderType,
       userId,
       agentId,
       createdAt: new Date().toISOString(),
@@ -25,21 +25,24 @@ export const messageWorker = new Worker<MessageJobData>(
       const mentions = extractMentions(saved.content);
       for (const agentName of mentions) {
         const invocationId = `agent-${saved.id}-${agentName}`;
-        await agentQueue.add("dispatch-agent", {
-          groupId,
-          agentName,
-          prompt: saved.content,
-          triggeringUserId: userId!,
-          tempId: invocationId,
-        }, { jobId: invocationId });
+        await agentQueue.add(
+          "dispatch-agent",
+          {
+            groupId,
+            agentName,
+            prompt: saved.content,
+            triggeringUserId: userId!,
+            tempId: invocationId,
+          },
+          { jobId: invocationId },
+        );
       }
     }
 
     return saved;
   },
-  { connection: createBullConnection(), concurrency: 10 }
+  { connection: createBullConnection(), concurrency: 10 },
 );
 
-messageWorker.on("failed", (job, err) => {
-  console.error(`[messageWorker] job ${job?.id} failed:`, err.message);
-});
+// BullMQ retains job failures; connection errors need no console handler.
+messageWorker.on("error", () => {});

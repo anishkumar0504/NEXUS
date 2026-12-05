@@ -1,6 +1,4 @@
-// src/components/chat/ChatPage.tsx
 import { useGroupChat } from "../../hooks/useGroupChat";
-import { ResearchAgentPanel } from "../ResearchAgentPanel";
 import { ChatHeader } from "./ChatHeader";
 import { MessageList } from "./MessageList";
 import { ChatInput } from "./ChatInput";
@@ -14,7 +12,12 @@ interface ChatPageProps {
   onBack?: () => void;
 }
 
-export function ChatPage({ groupChatId, token, currentUserId, onBack }: ChatPageProps) {
+export function ChatPage({
+  groupChatId,
+  token,
+  currentUserId,
+  onBack,
+}: ChatPageProps) {
   const {
     chat,
     messages,
@@ -36,22 +39,21 @@ export function ChatPage({ groupChatId, token, currentUserId, onBack }: ChatPage
     if (!socket) return;
 
     const handleStep = (data: any) => {
-      console.log("[ChatPage] research:step:", data);
       setResearchJobId(data.jobId);
     };
 
     const handleComplete = (data: any) => {
-      console.log("[ChatPage] research:complete:", data);
-      setTimeout(() => setResearchJobId((prev) =>
-        prev === data.jobId ? null : prev
-      ), 3000);
+      setTimeout(
+        () => setResearchJobId((prev) => (prev === data.jobId ? null : prev)),
+        3000,
+      );
     };
 
     const handleError = (data: any) => {
-      console.log("[ChatPage] research:error:", data);
-      setTimeout(() => setResearchJobId((prev) =>
-        prev === data.jobId ? null : prev
-      ), 3000);
+      setTimeout(
+        () => setResearchJobId((prev) => (prev === data.jobId ? null : prev)),
+        3000,
+      );
     };
 
     socket.on("research:step", handleStep);
@@ -69,9 +71,9 @@ export function ChatPage({ groupChatId, token, currentUserId, onBack }: ChatPage
     .filter((m) => m.senderType === "AGENT")
     .slice(-1)[0]?.agent?.name;
 
-function handleSelectPlanOption(option: string) {
-  sendMessage(option);
-}
+  function handleSelectPlanOption(option: string) {
+    sendMessage(option);
+  }
 
   if (!groupChatId) {
     return <EmptyState />;
@@ -101,11 +103,7 @@ function handleSelectPlanOption(option: string) {
         socket={socket}
       />
 
-      <ChatInput
-        connected={connected}
-        sending={sending}
-        onSend={sendMessage}
-      />
+      <ChatInput connected={connected} sending={sending} onSend={sendMessage} />
 
       <style>{`
         @keyframes bounce {

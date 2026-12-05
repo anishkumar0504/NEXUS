@@ -3,8 +3,13 @@ import { prisma } from "./prisma.js";
 import { generateImage } from "./imageClient.js";
 import { runResearch } from "./researchPipeline.js";
 
-export const AGENT_NAMES = ["summarizer", "imagegen", "nexus", "research"] as const;
-export type AgentName = typeof AGENT_NAMES[number];
+export const AGENT_NAMES = [
+  "summarizer",
+  "imagegen",
+  "nexus",
+  "research",
+] as const;
+export type AgentName = (typeof AGENT_NAMES)[number];
 
 export function extractMentions(content: string): AgentName[] {
   const found: AgentName[] = [];
@@ -34,7 +39,6 @@ function buildTranscript(messages: any[]) {
     .join("\n");
 }
 
-// ── Per-user plan tracking (Claude-style clarification) ─────────────────────
 interface ActivePlan {
   userId: string;
   prompt: string;
@@ -54,7 +58,7 @@ function setPlan(
   prompt: string,
   questionAsked: string,
   options: string[],
-  context?: string
+  context?: string,
 ) {
   const existing = activePlans.get(groupChatId);
   if (existing) clearTimeout(existing.timeoutId);
@@ -86,7 +90,6 @@ function getPlan(groupChatId: string): ActivePlan | undefined {
   return activePlans.get(groupChatId);
 }
 
-// ── Smart complexity detection ──────────────────────────────────────────────
 function isComplexTask(prompt: string): boolean {
   const lower = prompt.toLowerCase();
 
@@ -94,23 +97,55 @@ function isComplexTask(prompt: string): boolean {
   if (lower.includes("quick:") || lower.includes("direct:")) return false;
 
   const complexityKeywords = [
-    "plan", "strategy", "approach", "roadmap", "architecture",
-    "design", "build", "create", "develop", "implement",
-    "complex", "detailed", "comprehensive", "thorough",
-    "research", "analyze", "investigate", "study",
-    "compare", "evaluate", "recommend", "suggest",
-    "best way", "how should", "what's the best", "how to",
-    "explain in detail", "step by step", "guide me",
-    "write", "generate", "draft", "prepare",
-    "optimize", "improve", "refactor", "review",
-    "debug", "fix", "solve", "troubleshoot",
+    "plan",
+    "strategy",
+    "approach",
+    "roadmap",
+    "architecture",
+    "design",
+    "build",
+    "create",
+    "develop",
+    "implement",
+    "complex",
+    "detailed",
+    "comprehensive",
+    "thorough",
+    "research",
+    "analyze",
+    "investigate",
+    "study",
+    "compare",
+    "evaluate",
+    "recommend",
+    "suggest",
+    "best way",
+    "how should",
+    "what's the best",
+    "how to",
+    "explain in detail",
+    "step by step",
+    "guide me",
+    "write",
+    "generate",
+    "draft",
+    "prepare",
+    "optimize",
+    "improve",
+    "refactor",
+    "review",
+    "debug",
+    "fix",
+    "solve",
+    "troubleshoot",
   ];
 
   const isLong = prompt.length > 80;
   const hasMultipleQuestions = (prompt.match(/\?/g) || []).length > 1;
-  const hasMultipleParts = /\band\b.*\?/.test(lower) || /\?.*\band\b/.test(lower);
-  const isVague = ["help", "assist", "tell me about", "what do you think"].some((k) =>
-    lower.includes(k)
+  const hasMultipleParts =
+    /\band\b.*\?/.test(lower) || /\?.*\band\b/.test(lower);
+  const isVague = ["help", "assist", "tell me about", "what do you think"].some(
+    (k) => lower.includes(k),
   );
 
   return (
@@ -122,7 +157,6 @@ function isComplexTask(prompt: string): boolean {
   );
 }
 
-// ── Follow-up detection ─────────────────────────────────────────────────────
 function isFollowUpResponse(prompt: string, plan: ActivePlan): boolean {
   // Strip @agentname prefix for checking
   const cleanPrompt = prompt.replace(/^@\w+\s*/, "").trim();
@@ -159,14 +193,16 @@ function isFollowUpResponse(prompt: string, plan: ActivePlan): boolean {
   const explicitMatch = choicePatterns.some((p) => p.test(lower));
 
   const optionMatch = plan.options.some((opt) =>
-    lower.includes(opt.toLowerCase().split(" ").slice(0, 3).join(" "))
+    lower.includes(opt.toLowerCase().split(" ").slice(0, 3).join(" ")),
   );
 
   return explicitMatch || optionMatch || isShortMention;
 }
 
-// ── Extract user's choice from follow-up ────────────────────────────────────
-function extractChoice(prompt: string, plan: ActivePlan): { choice: string; isCustom: boolean } {
+function extractChoice(
+  prompt: string,
+  plan: ActivePlan,
+): { choice: string; isCustom: boolean } {
   // Strip @agentname prefix
   const cleanPrompt = prompt.replace(/^@\w+\s*/, "").trim();
   const lower = cleanPrompt.toLowerCase();
@@ -187,25 +223,39 @@ function extractChoice(prompt: string, plan: ActivePlan): { choice: string; isCu
     return { choice: custom || "Custom approach", isCustom: true };
   }
 
-  const numMatch = cleanPrompt.match(/option\s*(\d)|number\s*(\d)|the (first|second|third|1st|2nd|3rd)/i);
+  const numMatch = cleanPrompt.match(
+    /option\s*(\d)|number\s*(\d)|the (first|second|third|1st|2nd|3rd)/i,
+  );
   if (numMatch) {
     const num = numMatch[1] || numMatch[2];
     if (num) {
       const idx = parseInt(num) - 1;
-      if (plan.options[idx]) return { choice: plan.options[idx], isCustom: false };
+      if (plan.options[idx])
+        return { choice: plan.options[idx], isCustom: false };
     }
     const word = numMatch[3]?.toLowerCase();
-    const wordMap: Record<string, number> = { first: 0, second: 1, third: 2, "1st": 0, "2nd": 1, "3rd": 2 };
+    const wordMap: Record<string, number> = {
+      first: 0,
+      second: 1,
+      third: 2,
+      "1st": 0,
+      "2nd": 1,
+      "3rd": 2,
+    };
     if (word && wordMap[word] !== undefined && plan.options[wordMap[word]]) {
       return { choice: plan.options[wordMap[word]], isCustom: false };
     }
   }
 
-  const chooseMatch = cleanPrompt.match(/(?:i choose|i\'ll go with|let\'s go with|go with)\s*(.+)/i);
+  const chooseMatch = cleanPrompt.match(
+    /(?:i choose|i\'ll go with|let\'s go with|go with)\s*(.+)/i,
+  );
   if (chooseMatch) {
     const choiceText = chooseMatch[1].trim();
     const matchedOption = plan.options.find((opt) =>
-      choiceText.toLowerCase().includes(opt.toLowerCase().split(" ").slice(0, 2).join(" "))
+      choiceText
+        .toLowerCase()
+        .includes(opt.toLowerCase().split(" ").slice(0, 2).join(" ")),
     );
     if (matchedOption) return { choice: matchedOption, isCustom: false };
     return { choice: choiceText, isCustom: true };
@@ -215,30 +265,31 @@ function extractChoice(prompt: string, plan: ActivePlan): { choice: string; isCu
   return { choice: cleanPrompt, isCustom: false };
 }
 
-// ── Main agent runner ───────────────────────────────────────────────────────
 export async function runAgent(
   agentName: AgentName,
   groupChatId: string,
   prompt: string,
-  triggeringUserId?: string
+  triggeringUserId?: string,
 ) {
   const agent = await prisma.agent.findUnique({ where: { name: agentName } });
   if (!agent) throw new Error(`Agent ${agentName} not found in DB`);
 
-  // ── @summarizer ─────────────────────────────────────────────
   if (agentName === "summarizer") {
     const messages = await getChatHistory(groupChatId, 20);
     const transcript = buildTranscript(messages);
 
     const summary = await callGroq([
-      { role: "system", content: "Summarize this group chat conversation concisely. Focus on key points, decisions, and who said what." },
+      {
+        role: "system",
+        content:
+          "Summarize this group chat conversation concisely. Focus on key points, decisions, and who said what.",
+      },
       { role: "user", content: transcript },
     ]);
 
     return { content: summary, agentId: agent.id };
   }
 
-  // ── @imagegen ───────────────────────────────────────────────
   if (agentName === "imagegen") {
     const cleanPrompt = prompt.replace(/@imagegen/gi, "").trim();
     const imageDataUrl = await generateImage(cleanPrompt);
@@ -249,7 +300,6 @@ export async function runAgent(
     };
   }
 
-  // ── @research ───────────────────────────────────────────────
   if (agentName === "research") {
     const cleanPrompt = prompt.replace(/@research/gi, "").trim();
     const result = await runResearch(cleanPrompt);
@@ -266,7 +316,6 @@ export async function runAgent(
     };
   }
 
-  // ── @nexus ──────────────────────────────────────────────────
   if (agentName === "nexus") {
     const cleanPrompt = prompt.replace(/@nexus/gi, "").trim();
     const lowerPrompt = cleanPrompt.toLowerCase();
@@ -312,7 +361,6 @@ export async function runAgent(
       finalPrompt = `${context}CHAT HISTORY:\n${transcript}\n\nUSER QUESTION: ${cleanPrompt}`;
     }
 
-    // ── FOLLOW-UP: User responded to our clarifying question ──
     if (isFollowUp && plan) {
       clearPlan(groupChatId);
 
@@ -338,7 +386,6 @@ export async function runAgent(
       return { content: response, agentId: agent.id };
     }
 
-    // ── NEW REQUEST: Complex task → ask clarifying question ──
     if (isComplexTask(cleanPrompt) && !isFollowUp) {
       let planContext = "";
       if (needsHistory) {
@@ -384,14 +431,22 @@ Keep it concise and friendly.`,
       const optionMatches = planResponse.match(/○\s*(.+?)(?=\n|$)/g) || [];
       const options = optionMatches
         .map((o) => o.replace(/○\s*/, "").trim())
-        .filter((o) => o.length > 0 && !o.toLowerCase().includes("something else"));
+        .filter(
+          (o) => o.length > 0 && !o.toLowerCase().includes("something else"),
+        );
 
-      setPlan(groupChatId, userId, cleanPrompt, planResponse, options, planContext || undefined);
+      setPlan(
+        groupChatId,
+        userId,
+        cleanPrompt,
+        planResponse,
+        options,
+        planContext || undefined,
+      );
 
       return { content: planResponse, agentId: agent.id };
     }
 
-    // ── SIMPLE REQUEST: Direct answer ──
     const response = await callGroq([
       {
         role: "system",

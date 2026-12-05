@@ -1,4 +1,3 @@
-// src/components/chat/Avatar.tsx
 import { getAgentConfig } from "./AgentConfig";
 
 interface AvatarProps {
@@ -20,8 +19,13 @@ function initials(name: string): string {
 }
 
 const AVATAR_COLORS = [
-  "#6366f1", "#8b5cf6", "#ec4899", "#14b8a6",
-  "#f59e0b", "#22c55e", "#3b82f6",
+  "#6366f1",
+  "#8b5cf6",
+  "#ec4899",
+  "#14b8a6",
+  "#f59e0b",
+  "#22c55e",
+  "#3b82f6",
 ];
 
 function avatarColor(id: string): string {
@@ -30,14 +34,17 @@ function avatarColor(id: string): string {
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 }
 
-export function Avatar({ name, avatarUrl, userId, agentName, isAgent, size = 32 }: AvatarProps) {
+export function Avatar({
+  name,
+  avatarUrl,
+  userId,
+  agentName,
+  isAgent,
+  size = 32,
+}: AvatarProps) {
   const agentConfig = getAgentConfig(agentName);
 
-  const bg = isAgent
-    ? agentConfig.bg
-    : userId
-    ? avatarColor(userId)
-    : "#444";
+  const bg = isAgent ? agentConfig.bg : userId ? avatarColor(userId) : "#444";
 
   const textColor = isAgent ? agentConfig.color : "#fff";
   const border = isAgent ? `1px solid ${agentConfig.borderColor}` : "none";
@@ -60,7 +67,13 @@ export function Avatar({ name, avatarUrl, userId, agentName, isAgent, size = 32 
   };
 
   if (avatarUrl) {
-    return <img src={avatarUrl} alt={name} style={{ ...style, objectFit: "cover" }} />;
+    return (
+      <img
+        src={avatarUrl}
+        alt={name}
+        style={{ ...style, objectFit: "cover" }}
+      />
+    );
   }
 
   return <div style={style}>{isAgent ? agentConfig.icon : initials(name)}</div>;

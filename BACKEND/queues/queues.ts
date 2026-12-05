@@ -17,11 +17,9 @@ export interface AgentJobData {
   prompt: string;
   triggeringUserId: string;
   tempId: string;
-    socketId?: string; 
-
+  socketId?: string;
 }
 
-/** Every chat message (user or agent) flows through this queue. */
 export const messageQueue = new Queue<MessageJobData>("message-pipeline", {
   connection: createBullConnection(),
   defaultJobOptions: {
@@ -32,8 +30,7 @@ export const messageQueue = new Queue<MessageJobData>("message-pipeline", {
   },
 });
 
-/** Agent invocations get their own queue so a slow @imagegen call never
- *  blocks the user's own message from being cached/broadcast/saved. */
+// Agent calls run separately from user-message processing.
 export const agentQueue = new Queue<AgentJobData>("agent-dispatch", {
   connection: createBullConnection(),
   defaultJobOptions: {
@@ -42,3 +39,7 @@ export const agentQueue = new Queue<AgentJobData>("agent-dispatch", {
     removeOnFail: 5000,
   },
 });
+
+// Queue operations still reject on failure without printing connection events.
+messageQueue.on("error", () => {});
+agentQueue.on("error", () => {});

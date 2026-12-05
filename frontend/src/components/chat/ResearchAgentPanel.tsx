@@ -10,32 +10,22 @@ import {
   siMistralai,
   siAnthropic,
 } from "simple-icons";
+import type { ResearchStep } from "../../types/research";
+
+export type { ResearchStep } from "../../types/research";
 
 const FALLBACK_ICONS: Record<string, { hex: string }> = {
-  tavily:      { hex: "0070f3" },
-  groq:        { hex: "f97316" },
-  openai:      { hex: "412991" },
-  openrouter:  { hex: "6366f1" },
-  pollinations:{ hex: "10b981" },
+  tavily: { hex: "0070f3" },
+  groq: { hex: "f97316" },
+  openai: { hex: "412991" },
+  openrouter: { hex: "6366f1" },
+  pollinations: { hex: "10b981" },
 };
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-export interface ResearchStep {
-  step: number;
-  status: "running" | "complete" | "error";
-  tool?: string;
-  model?: string;
-  provider?: string;
-  label?: string;
-}
 
 interface ResearchAgentPanelProps {
   jobId: string;
   socket: any;
 }
-
-// ─── Step config ──────────────────────────────────────────────────────────────
 
 const STEP_CONFIG: Record<
   number,
@@ -67,8 +57,6 @@ const STEP_CONFIG: Record<
     done: "Response formatted and ready",
   },
 };
-
-// ─── LLM registry ─────────────────────────────────────────────────────────────
 
 interface LLMInfo {
   name: string;
@@ -184,8 +172,6 @@ function getLLM(entity: string): LLMInfo {
   );
 }
 
-// ─── Sub-components ───────────────────────────────────────────────────────────
-
 function SimpleIcon({
   path,
   color,
@@ -264,8 +250,6 @@ function LivePulse() {
   );
 }
 
-// ─── Main component ───────────────────────────────────────────────────────────
-
 export function ResearchAgentPanel({ jobId, socket }: ResearchAgentPanelProps) {
   const [steps, setSteps] = useState<ResearchStep[]>([]);
   const [currentStep, setCurrentStep] = useState(0);
@@ -327,7 +311,8 @@ export function ResearchAgentPanel({ jobId, socket }: ResearchAgentPanelProps) {
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       className="w-full max-w-[520px] rounded-2xl sm:rounded-3xl overflow-hidden backdrop-blur-2xl border border-white/[0.06]"
       style={{
-        background: "linear-gradient(165deg, rgba(23,23,28,0.92) 0%, rgba(12,12,15,0.96) 50%, rgba(8,8,11,0.98) 100%)",
+        background:
+          "linear-gradient(165deg, rgba(23,23,28,0.92) 0%, rgba(12,12,15,0.96) 50%, rgba(8,8,11,0.98) 100%)",
         boxShadow: `
           0 0 0 1px rgba(99,102,241,0.04),
           0 1px 1px rgba(0,0,0,0.15),
@@ -371,7 +356,8 @@ export function ResearchAgentPanel({ jobId, socket }: ResearchAgentPanelProps) {
           <motion.div
             className="absolute inset-0 w-[40%]"
             style={{
-              background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.06), transparent)",
+              background:
+                "linear-gradient(90deg, transparent, rgba(255,255,255,0.06), transparent)",
             }}
             animate={{ x: ["-100%", "300%"] }}
             transition={{ duration: 2.5, repeat: Infinity, ease: "linear" }}
@@ -386,9 +372,11 @@ export function ResearchAgentPanel({ jobId, socket }: ResearchAgentPanelProps) {
           <div
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 relative overflow-hidden"
             style={{
-              background: "linear-gradient(135deg, rgba(99,102,241,0.12), rgba(139,92,246,0.06))",
+              background:
+                "linear-gradient(135deg, rgba(99,102,241,0.12), rgba(139,92,246,0.06))",
               border: "1px solid rgba(99,102,241,0.12)",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06), 0 2px 8px rgba(99,102,241,0.1)",
+              boxShadow:
+                "inset 0 1px 0 rgba(255,255,255,0.06), 0 2px 8px rgba(99,102,241,0.1)",
             }}
           >
             <svg
@@ -409,7 +397,8 @@ export function ResearchAgentPanel({ jobId, socket }: ResearchAgentPanelProps) {
             <div
               className="absolute inset-0 opacity-30"
               style={{
-                background: "radial-gradient(circle at 30% 30%, rgba(99,102,241,0.3), transparent 70%)",
+                background:
+                  "radial-gradient(circle at 30% 30%, rgba(99,102,241,0.3), transparent 70%)",
               }}
             />
           </div>
@@ -421,8 +410,8 @@ export function ResearchAgentPanel({ jobId, socket }: ResearchAgentPanelProps) {
               {isComplete
                 ? "Research complete"
                 : currentStep > 0
-                ? `Step ${currentStep} of 5 — ${activeStepName}`
-                : "Preparing research workflow…"}
+                  ? `Step ${currentStep} of 5 — ${activeStepName}`
+                  : "Preparing research workflow…"}
             </p>
           </div>
         </div>
@@ -447,7 +436,9 @@ export function ResearchAgentPanel({ jobId, socket }: ResearchAgentPanelProps) {
                 initial={false}
                 animate={{
                   opacity: isPending ? 0.25 : 1,
-                  background: isActive ? "rgba(99,102,241,0.025)" : "transparent",
+                  background: isActive
+                    ? "rgba(99,102,241,0.025)"
+                    : "transparent",
                 }}
                 transition={{ duration: 0.4 }}
                 className={`flex items-start gap-3 sm:gap-3.5 px-4 sm:px-6 py-2 sm:py-2.5 ${isActive ? "mx-2 sm:mx-3 rounded-xl" : ""}`}
@@ -473,26 +464,30 @@ export function ResearchAgentPanel({ jobId, socket }: ResearchAgentPanelProps) {
                     }}
                     className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg sm:rounded-xl flex items-center justify-center text-[10px] sm:text-[11px] font-bold font-[var(--mono)] transition-all duration-500"
                     style={{
-                      transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
+                      transitionTimingFunction:
+                        "cubic-bezier(0.22, 1, 0.36, 1)",
                       ...(isDone
                         ? {
                             background: "rgba(34,197,94,0.08)",
                             color: "#4ade80",
                             border: "1px solid rgba(34,197,94,0.2)",
-                            boxShadow: "0 0 12px rgba(34,197,94,0.1), inset 0 1px 0 rgba(255,255,255,0.05)",
+                            boxShadow:
+                              "0 0 12px rgba(34,197,94,0.1), inset 0 1px 0 rgba(255,255,255,0.05)",
                           }
                         : isActive
-                        ? {
-                            background: "linear-gradient(135deg, rgba(99,102,241,0.1), rgba(139,92,246,0.05))",
-                            color: "var(--accent)",
-                            border: "1px solid rgba(99,102,241,0.2)",
-                            boxShadow: "0 0 16px rgba(99,102,241,0.12), inset 0 1px 0 rgba(255,255,255,0.06)",
-                          }
-                        : {
-                            background: "rgba(255,255,255,0.03)",
-                            color: "rgba(255,255,255,0.25)",
-                            border: "1px solid rgba(255,255,255,0.05)",
-                          }),
+                          ? {
+                              background:
+                                "linear-gradient(135deg, rgba(99,102,241,0.1), rgba(139,92,246,0.05))",
+                              color: "var(--accent)",
+                              border: "1px solid rgba(99,102,241,0.2)",
+                              boxShadow:
+                                "0 0 16px rgba(99,102,241,0.12), inset 0 1px 0 rgba(255,255,255,0.06)",
+                            }
+                          : {
+                              background: "rgba(255,255,255,0.03)",
+                              color: "rgba(255,255,255,0.25)",
+                              border: "1px solid rgba(255,255,255,0.05)",
+                            }),
                     }}
                   >
                     {isDone ? (
@@ -524,7 +519,8 @@ export function ResearchAgentPanel({ jobId, socket }: ResearchAgentPanelProps) {
                                 "linear-gradient(180deg, rgba(34,197,94,0.25) 0%, rgba(34,197,94,0.05) 100%)",
                             }
                           : {
-                              background: "linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02))",
+                              background:
+                                "linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02))",
                             }),
                       }}
                     />
@@ -539,8 +535,8 @@ export function ResearchAgentPanel({ jobId, socket }: ResearchAgentPanelProps) {
                         isActive
                           ? "font-semibold text-white/90"
                           : isDone
-                          ? "font-medium text-white/40"
-                          : "font-medium text-white/25"
+                            ? "font-medium text-white/40"
+                            : "font-medium text-white/25"
                       }`}
                     >
                       {cfg.name}
@@ -585,7 +581,8 @@ export function ResearchAgentPanel({ jobId, socket }: ResearchAgentPanelProps) {
             className="flex items-center gap-2.5 px-4 sm:px-6 py-3 sm:py-4"
             style={{
               borderTop: "1px solid rgba(34,197,94,0.1)",
-              background: "linear-gradient(180deg, rgba(34,197,94,0.04), rgba(34,197,94,0.01))",
+              background:
+                "linear-gradient(180deg, rgba(34,197,94,0.04), rgba(34,197,94,0.01))",
             }}
           >
             <div className="relative flex h-2.5 w-2.5">
@@ -597,7 +594,8 @@ export function ResearchAgentPanel({ jobId, socket }: ResearchAgentPanelProps) {
                 className="relative inline-flex rounded-full h-2.5 w-2.5"
                 style={{
                   background: "#4ade80",
-                  boxShadow: "0 0 10px rgba(74,222,128,0.4), 0 0 20px rgba(74,222,128,0.15)",
+                  boxShadow:
+                    "0 0 10px rgba(74,222,128,0.4), 0 0 20px rgba(74,222,128,0.15)",
                 }}
               />
             </div>

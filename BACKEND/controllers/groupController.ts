@@ -3,15 +3,12 @@ import { Request, Response } from "express";
 import { randomUUID } from "crypto";
 import { prisma } from "../lib/prisma.js";
 import { messageQueue } from "../queues/queues.js";
-import { Server as SocketIOServer } from "socket.io";
-import { getIO } from "../server/Socketbridge.js";
-// ── Type-safe param extractor ──────────────────────────────
+import { getIO } from "../server/socketBridge.js";
 function getParam(req: Request, key: string): string | undefined {
   const val = req.params[key];
   return typeof val === "string" ? val : undefined;
 }
 
-// ── Auth guard ─────────────────────────────────────────────
 function requireUserId(req: Request, res: Response): string | null {
   if (!req.userId) {
     res.status(401).json({ error: "Unauthorized" });
@@ -20,7 +17,6 @@ function requireUserId(req: Request, res: Response): string | null {
   return req.userId;
 }
 
-// ── Body validators ────────────────────────────────────────
 function requireString(body: unknown, key: string): string | null {
   if (typeof body === "object" && body !== null) {
     const val = (body as Record<string, unknown>)[key];
@@ -39,15 +35,15 @@ function optionalString(body: unknown, key: string): string | undefined {
   return undefined;
 }
 
-// ── Handlers ───────────────────────────────────────────────
-
 export async function createGroup(req: Request, res: Response) {
   const userId = requireUserId(req, res);
   if (!userId) return;
 
   const name = requireString(req.body, "name");
   if (!name) {
-    return res.status(400).json({ error: "name is required and must be a non-empty string" });
+    return res
+      .status(400)
+      .json({ error: "name is required and must be a non-empty string" });
   }
 
   const group = await prisma.groupChat.create({
@@ -95,15 +91,13 @@ export async function joinGroup(req: Request, res: Response) {
       }),
     ]);
 
-
-
-try {
-  const io = getIO();
-  io.to(`group:${groupId}`).emit("member_joined", { member, groupId });
-  io.to(`group:${groupId}`).emit("new-message", systemMessage);
-} catch (err) {
-  console.error("[joinGroup] socket emit failed:", err);
-}
+    try {
+      const io = getIO();
+      io.to(`group:${groupId}`).emit("member_joined", { member, groupId });
+      io.to(`group:${groupId}`).emit("new-message", systemMessage);
+    } catch {
+      // Membership and the system message are already saved.
+    }
   }
 
   res.status(200).json({ message: "Joined group", groupId });
@@ -121,7 +115,8 @@ export async function getGroup(req: Request, res: Response) {
   const member = await prisma.groupMember.findUnique({
     where: { groupChatId_userId: { groupChatId: groupId, userId } },
   });
-  if (!member) return res.status(403).json({ error: "Not a member of this group" });
+  if (!member)
+    return res.status(403).json({ error: "Not a member of this group" });
 
   const group = await prisma.groupChat.findUnique({
     where: { id: groupId },
@@ -143,13 +138,16 @@ export async function postMessage(req: Request, res: Response) {
 
   const content = requireString(req.body, "content");
   if (!content) {
-    return res.status(400).json({ error: "content is required and must be a non-empty string" });
+    return res
+      .status(400)
+      .json({ error: "content is required and must be a non-empty string" });
   }
 
   const member = await prisma.groupMember.findUnique({
     where: { groupChatId_userId: { groupChatId: groupId, userId } },
   });
-  if (!member) return res.status(403).json({ error: "Not a member of this group" });
+  if (!member)
+    return res.status(403).json({ error: "Not a member of this group" });
 
   const tempId = optionalString(req.body, "tempId") ?? randomUUID();
   if (!tempId || tempId.length > 128) {
@@ -158,14 +156,18 @@ export async function postMessage(req: Request, res: Response) {
   const socketId = optionalString(req.body, "socketId");
   const id = messageId(groupId, "USER", tempId, userId);
 
-  await messageQueue.add("ingest-message", {
-    groupId,
-    content,
-    senderType: "USER",
-    userId,
-    tempId,
-    socketId,
-  }, { jobId: id });
+  await messageQueue.add(
+    "ingest-message",
+    {
+      groupId,
+      content,
+      senderType: "USER",
+      userId,
+      tempId,
+      socketId,
+    },
+    { jobId: id },
+  );
 
   res.status(202).json({ status: "queued", tempId, messageId: id });
 }
@@ -182,7 +184,8 @@ export async function getMessages(req: Request, res: Response) {
   const member = await prisma.groupMember.findUnique({
     where: { groupChatId_userId: { groupChatId: groupId, userId } },
   });
-  if (!member) return res.status(403).json({ error: "Not a member of this group" });
+  if (!member)
+    return res.status(403).json({ error: "Not a member of this group" });
 
   const messages = await prisma.groupMessage.findMany({
     where: { groupChatId: groupId },

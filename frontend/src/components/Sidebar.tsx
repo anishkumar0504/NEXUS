@@ -3,7 +3,6 @@ import type { Conversation } from "../lib/api";
 import type { GroupChat } from "../lib/groupchat";
 
 interface SidebarProps {
-  // ── existing Nexus search props ──────────────────────────────
   conversations: Conversation[];
   loadingConversations: boolean;
   activeConversationId: string | null;
@@ -19,7 +18,6 @@ interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
 
-  // ── group chat props ─────────────────────────────────────────
   groupChats: GroupChat[];
   loadingGroupChats: boolean;
   activeGroupChatId: string | null;
@@ -43,7 +41,6 @@ function timeAgo(dateStr: string): string {
   return date.toLocaleDateString();
 }
 
-// ── Small modal for create / join ────────────────────────────────────────────
 interface QuickModalProps {
   mode: "create" | "join";
   onConfirm: (value: string) => Promise<void>;
@@ -86,10 +83,18 @@ function QuickModal({ mode, onConfirm, onClose }: QuickModalProps) {
         />
         {err && <p className="modal-error">{err}</p>}
         <div className="modal-actions">
-          <button className="modal-cancel-btn" onClick={onClose} disabled={busy}>
+          <button
+            className="modal-cancel-btn"
+            onClick={onClose}
+            disabled={busy}
+          >
             Cancel
           </button>
-          <button className="modal-confirm-btn" onClick={submit} disabled={busy || !value.trim()}>
+          <button
+            className="modal-confirm-btn"
+            onClick={submit}
+            disabled={busy || !value.trim()}
+          >
             {busy ? "…" : mode === "create" ? "Create" : "Join"}
           </button>
         </div>
@@ -98,7 +103,6 @@ function QuickModal({ mode, onConfirm, onClose }: QuickModalProps) {
   );
 }
 
-// ── Sidebar ───────────────────────────────────────────────────────────────────
 export function Sidebar({
   conversations,
   loadingConversations,
@@ -141,8 +145,19 @@ export function Sidebar({
             <span className="sidebar-logo-icon">⬡</span>
             <span className="sidebar-logo-text">Nexus</span>
           </div>
-          <button className="new-chat-btn" onClick={onNewSearch} title="New search">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
+          <button
+            className="new-chat-btn"
+            onClick={onNewSearch}
+            title="New search"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              width="16"
+              height="16"
+            >
               <line x1="12" y1="5" x2="12" y2="19" />
               <line x1="5" y1="12" x2="19" y2="12" />
             </svg>
@@ -167,14 +182,26 @@ export function Sidebar({
             >
               <div className="sidebar-item-content">
                 <span className="sidebar-item-title">{conv.title}</span>
-                <span className="sidebar-item-time">{timeAgo(conv.createdAt)}</span>
+                <span className="sidebar-item-time">
+                  {timeAgo(conv.createdAt)}
+                </span>
               </div>
               <button
                 className="sidebar-delete-btn"
-                onClick={(e) => { e.stopPropagation(); onDeleteConversation(conv.id); }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDeleteConversation(conv.id);
+                }}
                 title="Delete"
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="13" height="13">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  width="13"
+                  height="13"
+                >
                   <polyline points="3 6 5 6 21 6" />
                   <path d="M19 6l-1 14H6L5 6" />
                   <path d="M10 11v6M14 11v6" />
@@ -193,7 +220,10 @@ export function Sidebar({
             onClick={() => setGroupsOpen((v) => !v)}
             aria-expanded={groupsOpen}
           >
-            <span className="sidebar-section-label" style={{ padding: 0, margin: 0 }}>
+            <span
+              className="sidebar-section-label"
+              style={{ padding: 0, margin: 0 }}
+            >
               Group Chats
             </span>
             <svg
@@ -221,7 +251,14 @@ export function Sidebar({
               title="Join via invite code"
               style={{ fontSize: "0.7rem", width: 28, height: 28 }}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="13" height="13">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                width="13"
+                height="13"
+              >
                 <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
                 <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
               </svg>
@@ -232,7 +269,14 @@ export function Sidebar({
               title="New group chat"
               style={{ width: 28, height: 28 }}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="13" height="13">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                width="13"
+                height="13"
+              >
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
               </svg>
@@ -254,10 +298,15 @@ export function Sidebar({
               <div
                 key={gc.id}
                 className={`sidebar-item ${activeGroupChatId === gc.id ? "sidebar-item--active" : ""}`}
-                onClick={() => { onSelectGroupChat(gc.id); onClose(); }}
+                onClick={() => {
+                  onSelectGroupChat(gc.id);
+                  onClose();
+                }}
               >
                 <div className="sidebar-item-content">
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <div
+                    style={{ display: "flex", alignItems: "center", gap: 6 }}
+                  >
                     {/* Small group icon */}
                     <svg
                       viewBox="0 0 24 24"
@@ -275,14 +324,26 @@ export function Sidebar({
                     </svg>
                     <span className="sidebar-item-title">{gc.name}</span>
                   </div>
-                  <span className="sidebar-item-time">{timeAgo(gc.createdAt)}</span>
+                  <span className="sidebar-item-time">
+                    {timeAgo(gc.createdAt)}
+                  </span>
                 </div>
                 <button
                   className="sidebar-delete-btn"
-                  onClick={(e) => { e.stopPropagation(); onDeleteGroupChat(gc.id); }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDeleteGroupChat(gc.id);
+                  }}
                   title="Leave / delete"
                 >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="13" height="13">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    width="13"
+                    height="13"
+                  >
                     <polyline points="3 6 5 6 21 6" />
                     <path d="M19 6l-1 14H6L5 6" />
                     <path d="M10 11v6M14 11v6" />
@@ -309,8 +370,19 @@ export function Sidebar({
               <span className="sidebar-user-email">{email}</span>
             </div>
           </div>
-          <button className="sidebar-signout-btn" onClick={onSignOut} title="Sign out">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="15" height="15">
+          <button
+            className="sidebar-signout-btn"
+            onClick={onSignOut}
+            title="Sign out"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              width="15"
+              height="15"
+            >
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
               <polyline points="16 17 21 12 16 7" />
               <line x1="21" y1="12" x2="9" y2="12" />

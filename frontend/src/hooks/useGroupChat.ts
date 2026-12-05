@@ -4,7 +4,7 @@ import {
   buildInviteLink,
   getGroupChat,
   getGroupMessages,
-  postGroupMessage, 
+  postGroupMessage,
   type GroupChat,
   type GroupMember,
   type GroupMessage,
@@ -24,16 +24,15 @@ export interface UseGroupChatReturn {
   sendMessage: (content: string) => void;
   copyInviteLink: () => Promise<void>;
   inviteCopied: boolean;
-    socket: Socket | null; 
-
+  socket: Socket | null;
 }
 
 export function useGroupChat(
   groupChatId: string | null,
   token: string | null,
-  currentUserId: string | null
+  currentUserId: string | null,
 ): UseGroupChatReturn {
-  const [socket, setSocket] = useState<Socket | null>(null); 
+  const [socket, setSocket] = useState<Socket | null>(null);
 
   const [chat, setChat] = useState<GroupChat | null>(null);
   const [messages, setMessages] = useState<GroupMessage[]>([]);
@@ -55,7 +54,6 @@ export function useGroupChat(
     setAgentThinking(false);
   }, [groupChatId]);
 
-  // ── Fetch initial chat data ──────────────────────────────────
   useEffect(() => {
     if (!groupChatId || !token) {
       setChat(null);
@@ -90,7 +88,6 @@ export function useGroupChat(
     };
   }, [groupChatId, token]);
 
-  // ── Socket.IO connection ─────────────────────────────────────
   useEffect(() => {
     if (!groupChatId || !token) return;
 
@@ -105,31 +102,41 @@ export function useGroupChat(
 
     socket.on("connect", () => {
       const connectionId = socket.id;
-      socket.timeout(5000).emit(
-        "join-group",
-        groupChatId,
-        async (err: Error | null, result?: { ok: boolean; error?: string }) => {
-          if (closed || !socket.connected || socket.id !== connectionId) return;
-          if (err || !result?.ok) {
-            setError(result?.error || "Could not join live chat");
-            return;
-          }
+      socket
+        .timeout(5000)
+        .emit(
+          "join-group",
+          groupChatId,
+          async (
+            err: Error | null,
+            result?: { ok: boolean; error?: string },
+          ) => {
+            if (closed || !socket.connected || socket.id !== connectionId)
+              return;
+            if (err || !result?.ok) {
+              setError(result?.error || "Could not join live chat");
+              return;
+            }
 
-          setConnected(true);
-          setError(null);
-          try {
-            // Subscribe first, then catch up. Merge any events received during the fetch.
-            const history = await getGroupMessages(token, groupChatId);
-            if (!closed && socket.connected && socket.id === connectionId) {
-              setMessages((prev) => mergeGroupMessages(prev, history));
+            setConnected(true);
+            setError(null);
+            try {
+              // Subscribe first, then catch up. Merge any events received during the fetch.
+              const history = await getGroupMessages(token, groupChatId);
+              if (!closed && socket.connected && socket.id === connectionId) {
+                setMessages((prev) => mergeGroupMessages(prev, history));
+              }
+            } catch (error) {
+              if (!closed && socket.connected && socket.id === connectionId) {
+                setError(
+                  error instanceof Error
+                    ? error.message
+                    : "Could not refresh chat history",
+                );
+              }
             }
-          } catch (error) {
-            if (!closed && socket.connected && socket.id === connectionId) {
-              setError(error instanceof Error ? error.message : "Could not refresh chat history");
-            }
-          }
-        }
-      );
+          },
+        );
     });
 
     socket.on("disconnect", () => {
@@ -179,17 +186,16 @@ export function useGroupChat(
     };
   }, [groupChatId, token]);
 
-  // ── Send message ─────────────────────────────────────────────
   const sendMessage = useCallback(
     async (content: string) => {
       if (!groupChatId || !token || !content.trim()) return;
 
       const tempId = crypto.randomUUID();
-    const socketId = socketRef.current?.id; 
+      const socketId = socketRef.current?.id;
 
       // Build optimistic message with tempId stored for reconciliation
       const optimisticMsg: GroupMessage & { tempId: string } = {
-        id: tempId, 
+        id: tempId,
         tempId,
         pending: true,
         content: content.trim(),
@@ -207,18 +213,26 @@ export function useGroupChat(
         },
         agent: null,
       };
-// Inside sendMessage, right after creating optimisticMsg:
+      // Inside sendMessage, right after creating optimisticMsg:
       setMessages((prev) => [...prev, optimisticMsg]);
       setSending(true);
 
       try {
-        const { messageId } = await postGroupMessage(token, groupChatId, content.trim(), tempId, socketId);
+        const { messageId } = await postGroupMessage(
+          token,
+          groupChatId,
+          content.trim(),
+          tempId,
+          socketId,
+        );
         if (messageId) {
           setMessages((prev) => {
             const optimistic = prev.find((message) => message.id === tempId);
             if (!optimistic) return prev;
             const others = prev.filter((message) => message.id !== tempId);
-            return mergeGroupMessages(others, [{ ...optimistic, id: messageId }]);
+            return mergeGroupMessages(others, [
+              { ...optimistic, id: messageId },
+            ]);
           });
         }
         // Fallback: if socket event is delayed/missed, clear sending after 3s
@@ -226,16 +240,13 @@ export function useGroupChat(
       } catch (err: any) {
         setError(err.message || "Failed to send message");
         // Remove optimistic message on failure
-        setMessages((prev) =>
-          prev.filter((m) => m.id !== tempId)
-        );
+        setMessages((prev) => prev.filter((m) => m.id !== tempId));
         setSending(false);
       }
     },
-    [groupChatId, token]
+    [groupChatId, token],
   );
 
-  // ── Copy invite link ─────────────────────────────────────────
   const copyInviteLink = useCallback(async () => {
     if (!chat?.id) return;
 
@@ -270,7 +281,6 @@ export function useGroupChat(
     sendMessage,
     copyInviteLink,
     inviteCopied,
-       socket,
-
+    socket,
   };
 }

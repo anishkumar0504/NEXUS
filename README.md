@@ -159,64 +159,26 @@ All heavy agent work is processed asynchronously via **BullMQ workers**.
 
 ```
 NEXUS/
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── chat/                 # Group chat UI
-│   │   │   │   ├── ChatHeader.tsx
-│   │   │   │   ├── ChatInput.tsx      # @mention autocomplete
-│   │   │   │   ├── MessageBubble.tsx
-│   │   │   │   ├── MessageList.tsx
-│   │   │   │   ├── MentionDropdown.tsx
-│   │   │   │   ├── ResearchAgentPanel.tsx
-│   │   │   │   └── PlanCard.tsx
-│   │   │   ├── Auth.tsx
-│   │   │   ├── HomePage.tsx
-│   │   │   ├── ResultView.tsx
-│   │   │   ├── SearchBar.tsx
-│   │   │   ├── Sidebar.tsx
-│   │   │   └── ResearchAgentPanel.tsx
-│   │   ├── hooks/
-│   │   │   ├── useGroupChat.ts       # Socket.IO chat logic
-│   │   │   ├── useGroupChats.ts
-│   │   │   ├── useResearchSocket.ts
-│   │   │   └── useSearch.tsx
-│   │   ├── pages/
-│   │   ├── lib/
-│   │   └── types/
-│   └── package.json
-│
 ├── BACKEND/
-│   ├── controllers/
-│   │   └── groupController.ts
-│   ├── lib/
-│   │   ├── agentDispatcher.ts       # @mention routing + clarifying questions
-│   │   ├── researchPipeline.ts      # Multi-step research agent
-│   │   ├── geminiClient.ts
-│   │   ├── groqClient.ts
-│   │   ├── openRouterClient.ts
-│   │   ├── imageClient.ts
-│   │   ├── s3Client.ts
-│   │   └── prisma.ts
-│   ├── middleware/
-│   │   └── middleware.ts            # Supabase JWT verification
-│   ├── prisma/
-│   │   ├── schema.prisma            # Full data model
-│   │   └── migrations/
-│   ├── queues/
-│   │   └── queues.ts                # BullMQ setup
-│   ├── routes/
-│   │   ├── ask.ts                   # Search + follow-up (streaming)
-│   │   ├── conversations.ts
-│   │   └── group.ts
-│   ├── server/
-│   ├── agentWorker.ts               # Background agent jobs
-│   ├── messageWorker.ts
-│   ├── messagePipeline.ts
-│   ├── index.ts
-│   └── package.json
-│
-└── README.md
+│   ├── index.ts          # Starts HTTP, sockets, and workers
+│   ├── server/           # Express app and Socket.IO bridge
+│   ├── middleware/       # Shared Supabase authentication
+│   ├── routes/           # Search, group chat, and conversation endpoints
+│   ├── controllers/      # Group chat request handlers
+│   ├── workers/          # Message persistence and agent processing
+│   ├── queues/           # BullMQ queue configuration
+│   ├── redis/            # Redis connections
+│   ├── lib/              # Provider clients, research, and database access
+│   ├── prompt/           # Search and follow-up prompts
+│   ├── prisma/           # Schema and migrations
+│   └── tests/            # HTTP, socket, and chat reliability tests
+└── frontend/
+    └── src/
+        ├── components/   # Auth, navigation, search, and chat UI
+        │   └── chat/     # Messages, mentions, plans, and research progress
+        ├── hooks/        # Auth, searches, and group chat state
+        ├── lib/          # API clients and message reconciliation
+        └── types/        # Shared frontend types
 ```
 
 ---

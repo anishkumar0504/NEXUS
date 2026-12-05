@@ -1,32 +1,16 @@
 import { useEffect, useState, useCallback } from "react";
 
-export interface ResearchStep {
-  step: number;
-  status: "running" | "complete" | "error";
-  tool?: string;
-  model?: string;
-  provider?: string;
-  label?: string;
-  sourcesCount?: number;
-  imageUrl?: string;
-  error?: string;
-}
+import type {
+  ResearchProgress,
+  ResearchResult,
+  ResearchStep,
+} from "../types/research";
 
-export interface ResearchResult {
-  answer: string;
-  sources: { title: string; url: string; content: string }[];
-  mindMapImageUrl: string | null;
-  followUpQuestions: string[];
-}
-
-export interface ResearchProgress {
-  jobId: string;
-  steps: ResearchStep[];
-  currentStep: number;
-  isComplete: boolean;
-  result?: ResearchResult;
-  error?: string;
-}
+export type {
+  ResearchProgress,
+  ResearchResult,
+  ResearchStep,
+} from "../types/research";
 
 export function useResearchSocket(socket: any | null) {
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
@@ -78,13 +62,16 @@ export function useResearchSocket(socket: any | null) {
       });
     };
 
-    const handleComplete = (data: { jobId: string; result: ResearchResult }) => {
+    const handleComplete = (data: {
+      jobId: string;
+      result: ResearchResult;
+    }) => {
       if (data.jobId !== activeJobId) return;
 
       setProgress((prev) =>
         prev
           ? { ...prev, isComplete: true, currentStep: 0, result: data.result }
-          : null
+          : null,
       );
     };
 
@@ -107,7 +94,7 @@ export function useResearchSocket(socket: any | null) {
                 },
               ],
             }
-          : null
+          : null,
       );
     };
 

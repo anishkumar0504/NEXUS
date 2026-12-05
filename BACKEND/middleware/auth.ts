@@ -52,7 +52,11 @@ export async function authenticateUser(token: string): Promise<string | null> {
   return dbUser.id;
 }
 
-export async function middleware(req: Request, res: Response, next: NextFunction) {
+export async function requireAuth(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
   const token = req.headers.authorization?.replace("Bearer ", "");
   if (!token) return res.status(401).json({ error: "No token provided" });
 
@@ -62,7 +66,6 @@ export async function middleware(req: Request, res: Response, next: NextFunction
     req.userId = userId;
     next();
   } catch (err) {
-    console.error("[auth middleware]", err);
     return res.status(500).json({ error: "Authentication failed" });
   }
 }

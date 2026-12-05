@@ -1,8 +1,8 @@
-import { messageId } from "./lib/messageId.js";
-// server/messagePipeline.ts
-import { prisma } from "./lib/prisma.js";
-import { redisCache } from "./redis/redis.js";
-import { Prisma } from "./generated/prisma/client.js";
+import { messageId } from "../lib/messageId.js";
+
+import { prisma } from "../lib/prisma.js";
+import { redisCache } from "../redis/redis.js";
+import { Prisma } from "../generated/prisma/client.js";
 
 const CACHE_TTL_SECONDS = 60 * 10;
 const CACHE_MAX_MESSAGES = 50;
@@ -16,16 +16,16 @@ export interface PipelineMessage {
   senderType: "USER" | "AGENT" | "SYSTEM";
   userId?: string;
   agentId?: string;
-sources?: {
-  image?: string | null;
-  citations?: {
-    title: string;
-    url: string;
-    content?: string;
-  }[];
-  followUpQuestions?: string[];
-  mindMapImage?: string | null;
-} | null;
+  sources?: {
+    image?: string | null;
+    citations?: {
+      title: string;
+      url: string;
+      content?: string;
+    }[];
+    followUpQuestions?: string[];
+    mindMapImage?: string | null;
+  } | null;
   triggeringUserId?: string;
   createdAt: string;
   id?: string;
@@ -67,17 +67,31 @@ async function persistMessage(id: string, message: PipelineMessage) {
     });
   } catch (err) {
     // A stalled job may overlap a retry. Use the record written by the first worker.
-    if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== "P2002") throw err;
+    if (
+      !(err instanceof Prisma.PrismaClientKnownRequestError) ||
+      err.code !== "P2002"
+    )
+      throw err;
     return prisma.groupMessage.findUniqueOrThrow({ where: { id } });
   }
 }
 
 export async function runMessagePipeline(message: PipelineMessage) {
-  const id = messageId(message.groupId, message.senderType, message.tempId, message.userId);
+  const id = messageId(
+    message.groupId,
+    message.senderType,
+    message.tempId,
+    message.userId,
+  );
   let saved = await prisma.groupMessage.findUnique({ where: { id } });
 
   if (!saved) {
-    const pending = { ...message, id, groupChatId: message.groupId, pending: true };
+    const pending = {
+      ...message,
+      id,
+      groupChatId: message.groupId,
+      pending: true,
+    };
     await cacheMessage(pending);
     await broadcastMessage(pending);
     saved = await persistMessage(id, message);

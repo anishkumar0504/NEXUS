@@ -5,10 +5,10 @@ export default defineConfig({
     globals: true,
     environment: "node",
     include: ["**/*.test.ts"],
-    setupFiles: ["./vitest.setup.ts"],  // ADD THIS
+    setupFiles: ["./vitest.setup.ts"],
     coverage: {
       reporter: ["text", "html"],
       include: ["src/**/*.ts"],
     },
   },
-}); 
+});

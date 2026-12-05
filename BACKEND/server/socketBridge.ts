@@ -1,6 +1,6 @@
 import { Server as HttpServer } from "http";
 import { Server as SocketIOServer } from "socket.io";
-import { authenticateUser } from "../middleware/middleware.js";
+import { authenticateUser } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
 import { redisSub } from "../redis/redis.js";
 
@@ -22,8 +22,7 @@ export function initSocketBridge(httpServer: HttpServer) {
       if (!userId) return next(new Error("Authentication required"));
       socket.data.userId = userId;
       next();
-    } catch (err) {
-      console.error("[socketBridge] Could not authenticate connection", err);
+    } catch {
       next(new Error("Authentication failed"));
     }
   });
@@ -39,16 +38,21 @@ export function initSocketBridge(httpServer: HttpServer) {
 
       try {
         const member = await prisma.groupMember.findUnique({
-          where: { groupChatId_userId: { groupChatId: groupId, userId: socket.data.userId } },
+          where: {
+            groupChatId_userId: {
+              groupChatId: groupId,
+              userId: socket.data.userId,
+            },
+          },
           select: { id: true },
         });
-        if (!member) return respond({ ok: false, error: "Not a member of this group" });
+        if (!member)
+          return respond({ ok: false, error: "Not a member of this group" });
 
         if (!socket.connected) return;
         await socket.join(`group:${groupId}`);
         respond({ ok: true });
-      } catch (err) {
-        console.error("[socketBridge] Could not join group", err);
+      } catch {
         respond({ ok: false, error: "Could not join group" });
       }
     });
@@ -57,20 +61,15 @@ export function initSocketBridge(httpServer: HttpServer) {
     });
   });
 
-  // One subscription covers every group's channel. This is what lets the
-  // worker process (which has no socket connections of its own) broadcast
-  // to clients connected to the API process — same bridge pattern as
-  // StreamForge's Redis pub/sub -> WebSocket relay.
+  // Relay worker events to the API process that owns the sockets.
   redisSub.psubscribe("group-broadcast:*");
-  redisSub.on(
-  "pmessage",
-  (_pattern: string, channel: string, raw: string) => {
+  redisSub.on("pmessage", (_pattern: string, channel: string, raw: string) => {
     const groupId = channel.replace("group-broadcast:", "");
     try {
       const message = JSON.parse(raw);
       io.to(`group:${groupId}`).emit("new-message", message);
-    } catch (err) {
-      console.error("[socketBridge] failed to parse broadcast payload", err);
+    } catch {
+      // Ignore malformed broadcast payloads.
     }
   });
 
@@ -78,6 +77,7 @@ export function initSocketBridge(httpServer: HttpServer) {
 }
 
 export function getIO() {
-  if (!io) throw new Error("Socket.IO not initialized — call initSocketBridge first");
+  if (!io)
+    throw new Error("Socket.IO not initialized — call initSocketBridge first");
   return io;
 }

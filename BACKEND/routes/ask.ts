@@ -1,4 +1,3 @@
-
 import { Router, type Response } from "express";
 import { tavily } from "@tavily/core";
 import {
@@ -8,7 +7,7 @@ import {
 } from "../prompt/prompt.js";
 import { GoogleGenAI } from "@google/genai";
 import { prisma } from "../lib/prisma.js";
-import { middleware } from "../middleware/middleware.js";
+import { requireAuth } from "../middleware/auth.js";
 
 const router = Router();
 
@@ -20,60 +19,38 @@ const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY!,
 });
 
-// Primary model remains unchanged.
 const PRIMARY_MODEL = "gemini-3.1-flash-lite";
 
-// Configure only model IDs supported by your Gemini API project.
-// Supports multiple comma-separated fallback models.
+// Both environment variable names are supported for existing deployments.
 const FALLBACK_MODELS = [
   ...(process.env.GEMINI_FALLBACK_MODELS || "")
     .split(",")
     .map((model) => model.trim())
     .filter(Boolean),
 
-  // Backward compatibility with the old environment variable.
   ...(process.env.GEMINI_FALLBACK_MODEL
     ? [process.env.GEMINI_FALLBACK_MODEL.trim()]
     : []),
 ].filter(Boolean);
 
-const MODELS = [
-  ...new Set([PRIMARY_MODEL, ...FALLBACK_MODELS]),
-];
+const MODELS = [...new Set([PRIMARY_MODEL, ...FALLBACK_MODELS])];
 
-const sleep = (ms: number) =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const isRetryable = (error: any) =>
-  [429, 500, 502, 503, 504].includes(
-    Number(error?.status ?? error?.code)
-  );
+  [429, 500, 502, 503, 504].includes(Number(error?.status ?? error?.code));
 
 const isModelUnavailable = (error: any) =>
   Number(error?.status ?? error?.code) === 404;
 
-// ─────────────────────────────────────────────
-// Helper: fill placeholders in one pass.
-// ─────────────────────────────────────────────
-
-function fillTemplate(
-  template: string,
-  values: Record<string, string>
-) {
+function fillTemplate(template: string, values: Record<string, string>) {
   return template.replace(
     /\{(WEB_SEARCH_RESULTS|USER_QUERY|CONVERSATION_HISTORY)\}/g,
-    (match, key) => (key in values ? values[key] : match)
+    (match, key) => (key in values ? values[key] : match),
   );
 }
 
-// ─────────────────────────────────────────────
-// Helper: ALWAYS perform a fresh Tavily search.
-// No database cache lookup or cache storage.
-// ─────────────────────────────────────────────
-
 async function getSearchResults(query: string) {
-  console.log("Performing fresh Tavily search for:", query);
-
   const webSearchResponse = await tavilyClient.search(query, {
     searchDepth: "advanced",
   });
@@ -81,26 +58,12 @@ async function getSearchResults(query: string) {
   return webSearchResponse.results;
 }
 
-// ─────────────────────────────────────────────
-// Helper: Gemini streaming with retry + fallback.
-// First chunk is fetched before returning the stream.
-// This allows fallback before writing anything to the client.
-// ─────────────────────────────────────────────
-
 async function openStream(prompt: string) {
   let lastError: any;
 
   for (const model of MODELS) {
-    let modelSucceeded = false;
-
-    // Three total attempts per model, preserving the
-    // original retry count.
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        console.log(
-          `[Gemini] Trying ${model}, attempt ${attempt + 1}/3`
-        );
-
         const stream = await ai.models.generateContentStream({
           model,
           contents: prompt,
@@ -115,27 +78,12 @@ async function openStream(prompt: string) {
         // to the frontend. If this fails, fallback is safe.
         const first = await it.next();
 
-        console.log(`[Gemini] Connected successfully: ${model}`);
-
-        return { it, first, model };
-
+        return { it, first };
       } catch (error: any) {
         lastError = error;
 
-        const status = Number(
-          error?.status ?? error?.code
-        );
-
-        console.error(
-          `[Gemini] ${model} attempt ${attempt + 1} failed (${status}):`,
-          error.message
-        );
-
         // Invalid model: immediately try the next model.
         if (isModelUnavailable(error)) {
-          console.warn(
-            `[Gemini] ${model} unavailable. Switching model.`
-          );
           break;
         }
 
@@ -146,42 +94,22 @@ async function openStream(prompt: string) {
 
         // Retry the same model before falling back.
         if (attempt < 2) {
-          const delay =
-            Math.pow(2, attempt) * 1000 +
-            Math.random() * 300;
-
-          console.warn(
-            `[Gemini] Retrying ${model} in ${Math.round(delay)}ms`
-          );
+          const delay = Math.pow(2, attempt) * 1000 + Math.random() * 300;
 
           await sleep(delay);
-        } else {
-          console.warn(
-            `[Gemini] ${model} exhausted retries. Switching model.`
-          );
         }
       }
     }
   }
 
-  throw lastError || new Error(
-    "All configured Gemini models failed"
-  );
+  throw lastError || new Error("All configured Gemini models failed");
 }
 
-// ─────────────────────────────────────────────
-// Helper: stream answer to frontend.
 // Once streaming begins, do not switch models,
 // because that could duplicate partial output.
-// ─────────────────────────────────────────────
 
-async function pipeAnswer(
-  prompt: string,
-  res: Response
-): Promise<string> {
-  const { it, first, model } = await openStream(prompt);
-
-  console.log(`[Gemini] Streaming response from ${model}`);
+async function pipeAnswer(prompt: string, res: Response): Promise<string> {
+  const { it, first } = await openStream(prompt);
 
   let fullAnswer = "";
   let r = first;
@@ -201,13 +129,7 @@ async function pipeAnswer(
   return fullAnswer;
 }
 
-// ─────────────────────────────────────────────
-// Helper: shared error handling.
-// ─────────────────────────────────────────────
-
 function fail(res: Response, err: any) {
-  console.error(err);
-
   if (res.writableEnded) return;
 
   if (!res.headersSent) {
@@ -220,24 +142,20 @@ function fail(res: Response, err: any) {
       res.setHeader("Retry-After", "5");
     }
 
-    return res
-      .status(busy ? 503 : 500)
-      .json({
-        error: busy
-          ? "AI model is busy, try again shortly"
-          : "Something went wrong",
-      });
+    return res.status(busy ? 503 : 500).json({
+      error: busy
+        ? "AI model is busy, try again shortly"
+        : "Something went wrong",
+    });
   }
 
   res.write("\n[Error occurred]");
   res.end();
 }
 
-// ─────────────────────────────────────────────
 // POST /ask
-// ─────────────────────────────────────────────
 
-router.post("/", middleware, async (req, res) => {
+router.post("/", requireAuth, async (req, res) => {
   try {
     const query: string = req.body.query;
 
@@ -251,10 +169,7 @@ router.post("/", middleware, async (req, res) => {
     res.setHeader("Transfer-Encoding", "chunked");
     res.setHeader("Cache-Control", "no-cache");
 
-    // Always fresh search.
-    const webSearchResults = await getSearchResults(
-      query.trim()
-    );
+    const webSearchResults = await getSearchResults(query.trim());
 
     const prompt = fillTemplate(PROMPT_TEMPLATE, {
       WEB_SEARCH_RESULTS: JSON.stringify(webSearchResults),
@@ -272,7 +187,6 @@ router.post("/", middleware, async (req, res) => {
     res.write(JSON.stringify(sources));
     res.write("\n</SOURCES>\n");
 
-    // Preserve existing conversation persistence.
     const conversation = await prisma.conversation.create({
       data: {
         title: query.slice(0, 100),
@@ -293,27 +207,17 @@ router.post("/", middleware, async (req, res) => {
       },
     });
 
-    res.write(
-      `\n<CONV_ID>${conversation.id}</CONV_ID>\n`
-    );
+    res.write(`\n<CONV_ID>${conversation.id}</CONV_ID>\n`);
 
     res.end();
-
-    console.log(
-      "Saved conversation:",
-      conversation.id
-    );
-
   } catch (err) {
     fail(res, err);
   }
 });
 
-// ─────────────────────────────────────────────
 // POST /ask/followup
-// ─────────────────────────────────────────────
 
-router.post("/followup", middleware, async (req, res) => {
+router.post("/followup", requireAuth, async (req, res) => {
   try {
     const { conversationId, query } = req.body;
 
@@ -344,26 +248,19 @@ router.post("/followup", middleware, async (req, res) => {
       });
     }
 
-    // Always fresh search for follow-up questions too.
-    const webSearchResults = await getSearchResults(
-      query.trim()
-    );
+    const webSearchResults = await getSearchResults(query.trim());
 
     const historyText = conversation.messages
       .map(
-        (m: any) =>
-          `${m.role === "USER" ? "User" : "Assistant"}: ${m.content}`
+        (m: any) => `${m.role === "USER" ? "User" : "Assistant"}: ${m.content}`,
       )
       .join("\n\n");
 
-    const prompt = fillTemplate(
-      FOLLOWUP_PROMPT_TEMPLATE,
-      {
-        CONVERSATION_HISTORY: historyText,
-        WEB_SEARCH_RESULTS: JSON.stringify(webSearchResults),
-        USER_QUERY: query,
-      }
-    );
+    const prompt = fillTemplate(FOLLOWUP_PROMPT_TEMPLATE, {
+      CONVERSATION_HISTORY: historyText,
+      WEB_SEARCH_RESULTS: JSON.stringify(webSearchResults),
+      USER_QUERY: query,
+    });
 
     res.setHeader("Content-Type", "text/plain");
     res.setHeader("Transfer-Encoding", "chunked");
@@ -380,7 +277,6 @@ router.post("/followup", middleware, async (req, res) => {
     res.write(JSON.stringify(sources));
     res.write("\n</SOURCES>\n");
 
-    // Preserve existing message persistence.
     await prisma.message.createMany({
       data: [
         {
@@ -398,7 +294,6 @@ router.post("/followup", middleware, async (req, res) => {
     });
 
     res.end();
-
   } catch (err) {
     fail(res, err);
   }

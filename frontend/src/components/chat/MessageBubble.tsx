@@ -1,4 +1,3 @@
-// src/components/chat/MessageBubble.tsx
 import ReactMarkdown from "react-markdown";
 import { Avatar } from "./Avatar";
 import { getAgentConfig } from "./AgentConfig";
@@ -53,10 +52,10 @@ function MarkdownContent({
               color: isSelf
                 ? "rgba(255,255,255,0.95)"
                 : isError
-                ? "var(--red)"
-                : isAgent
-                ? agentConfig.color
-                : "var(--text)",
+                  ? "var(--red)"
+                  : isAgent
+                    ? agentConfig.color
+                    : "var(--text)",
               opacity: isSelf ? 1 : 0.9,
             }}
           >
@@ -68,9 +67,7 @@ function MarkdownContent({
           <em
             className="italic"
             style={{
-              color: isSelf
-                ? "rgba(255,255,255,0.85)"
-                : "var(--text-2)",
+              color: isSelf ? "rgba(255,255,255,0.85)" : "var(--text-2)",
             }}
           >
             {children}
@@ -81,16 +78,10 @@ function MarkdownContent({
           <code
             className="px-1.5 py-0.5 rounded-md text-[0.82em] font-mono"
             style={{
-              background: isSelf
-                ? "rgba(255,255,255,0.12)"
-                : "var(--bg-3)",
-              color: isSelf
-                ? "#fff"
-                : "var(--accent)",
+              background: isSelf ? "rgba(255,255,255,0.12)" : "var(--bg-3)",
+              color: isSelf ? "#fff" : "var(--accent)",
               border: `1px solid ${
-                isSelf
-                  ? "rgba(255,255,255,0.08)"
-                  : "var(--border)"
+                isSelf ? "rgba(255,255,255,0.08)" : "var(--border)"
               }`,
             }}
           >
@@ -135,10 +126,14 @@ function MarkdownContent({
           <h1 className="text-lg font-bold my-2 leading-tight">{children}</h1>
         ),
         h2: ({ children }) => (
-          <h2 className="text-base font-semibold my-1.5 leading-tight">{children}</h2>
+          <h2 className="text-base font-semibold my-1.5 leading-tight">
+            {children}
+          </h2>
         ),
         h3: ({ children }) => (
-          <h3 className="text-sm font-semibold my-1 leading-tight">{children}</h3>
+          <h3 className="text-sm font-semibold my-1 leading-tight">
+            {children}
+          </h3>
         ),
         // Paragraphs
         p: ({ children }) => (
@@ -152,9 +147,7 @@ function MarkdownContent({
               borderLeftColor: isSelf
                 ? "rgba(255,255,255,0.3)"
                 : "var(--accent)",
-              color: isSelf
-                ? "rgba(255,255,255,0.7)"
-                : "var(--text-2)",
+              color: isSelf ? "rgba(255,255,255,0.7)" : "var(--text-2)",
             }}
           >
             {children}
@@ -165,9 +158,7 @@ function MarkdownContent({
           <hr
             className="my-3 border-0 h-px"
             style={{
-              background: isSelf
-                ? "rgba(255,255,255,0.15)"
-                : "var(--border)",
+              background: isSelf ? "rgba(255,255,255,0.15)" : "var(--border)",
             }}
           />
         ),
@@ -215,7 +206,8 @@ export function SystemMessage({ msg }: { msg: GroupMessage }) {
           border: "1px solid var(--border)",
         }}
       >
-        {msg.user?.name ?? "Someone"} {msg.content} · {formatJoinDate(msg.createdAt)}
+        {msg.user?.name ?? "Someone"} {msg.content} ·{" "}
+        {formatJoinDate(msg.createdAt)}
       </span>
     </div>
   );
@@ -229,7 +221,7 @@ export function MessageBubble({ msg, isSelf, showAvatar }: MessageBubbleProps) {
   const isAgent = msg.senderType === "AGENT";
   const senderName = isAgent
     ? `@${msg.agent?.name ?? "agent"}`
-    : msg.user?.name ?? "Unknown";
+    : (msg.user?.name ?? "Unknown");
 
   const isError = isAgent && msg.content.startsWith("Agent @");
   const agentConfig = getAgentConfig(msg.agent?.name);
@@ -259,7 +251,7 @@ export function MessageBubble({ msg, isSelf, showAvatar }: MessageBubbleProps) {
         className={`flex flex-col gap-0.5 ${
           isSelf ? "items-end" : "items-start"
         }`}
-        style={{ maxWidth: "min(85%, 720px)" }} 
+        style={{ maxWidth: "min(85%, 720px)" }}
       >
         {/* Sender name */}
         {showAvatar && !isSelf && (
@@ -280,27 +272,21 @@ export function MessageBubble({ msg, isSelf, showAvatar }: MessageBubbleProps) {
             background: isError
               ? "rgba(239,68,68,0.08)"
               : isSelf
-              ? "var(--accent)"
-              : isAgent
-              ? agentConfig.bg
-              : "var(--bg-3)",
+                ? "var(--accent)"
+                : isAgent
+                  ? agentConfig.bg
+                  : "var(--bg-3)",
             border: isError
               ? "1px solid rgba(239,68,68,0.25)"
               : isAgent
-              ? `1px solid ${agentConfig.borderColor}`
-              : isSelf
-              ? "none"
-              : "1px solid var(--border)",
-            borderRadius: isSelf
-              ? "14px 14px 4px 14px"
-              : "14px 14px 14px 4px",
-            color: isError
-              ? "var(--red)"
-              : isSelf
-              ? "#fff"
-              : "var(--text)",
-            padding: "12px 18px", 
-            minHeight: "40px", 
+                ? `1px solid ${agentConfig.borderColor}`
+                : isSelf
+                  ? "none"
+                  : "1px solid var(--border)",
+            borderRadius: isSelf ? "14px 14px 4px 14px" : "14px 14px 14px 4px",
+            color: isError ? "var(--red)" : isSelf ? "#fff" : "var(--text)",
+            padding: "12px 18px",
+            minHeight: "40px",
           }}
         >
           <MarkdownContent
