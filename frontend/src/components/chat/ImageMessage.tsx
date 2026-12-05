@@ -1,4 +1,3 @@
-// src/components/chat/ImageMessage.tsx
 export function ImageMessage({ src, alt }: { src: string; alt: string }) {
   return (
     <div className="image-message">

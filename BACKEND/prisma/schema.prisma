@@ -94,6 +94,7 @@ enum AgentType {
 
 model GroupMessage {
   id          String      @id @default(cuid())
+  tempId      String?
   content     String
   sources     Json?
   groupChatId String

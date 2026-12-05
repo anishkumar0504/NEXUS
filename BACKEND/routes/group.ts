@@ -1,17 +1,17 @@
 import express from "express";
-import { middleware } from "../middleware/middleware.js";
+import { requireAuth } from "../middleware/auth.js";
 import {
   createGroup,
   joinGroup,
   getGroup,
   postMessage,
   getMessages,
-   getUserGroups,
+  getUserGroups,
 } from "../controllers/groupController.js";
 
 const groupRouter = express.Router();
 
-groupRouter.use(middleware);
+groupRouter.use(requireAuth);
 groupRouter.get("/", getUserGroups); // New route - place before parameterized routes
 
 groupRouter.post("/", createGroup);

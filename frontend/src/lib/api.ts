@@ -29,7 +29,6 @@ function getHeaders(token: string) {
   };
 }
 
-// ── Conversations ──────────────────────────────────────────────
 export async function getConversations(token: string): Promise<Conversation[]> {
   const res = await fetch(`${API_BASE}/conversation`, {
     headers: getHeaders(token),
@@ -41,7 +40,7 @@ export async function getConversations(token: string): Promise<Conversation[]> {
 
 export async function getConversation(
   token: string,
-  conversationId: string
+  conversationId: string,
 ): Promise<Conversation> {
   const res = await fetch(`${API_BASE}/conversation/${conversationId}`, {
     headers: getHeaders(token),
@@ -53,7 +52,7 @@ export async function getConversation(
 
 export async function deleteConversation(
   token: string,
-  conversationId: string
+  conversationId: string,
 ): Promise<void> {
   const res = await fetch(`${API_BASE}/conversation/${conversationId}`, {
     method: "DELETE",
@@ -62,7 +61,6 @@ export async function deleteConversation(
   if (!res.ok) throw new Error("Failed to delete conversation");
 }
 
-// ── Streaming search ───────────────────────────────────────────
 // Parses the streamed response into answer chunks + final sources
 // The backend sends: <answer text>\n<SOURCES>\n[...json]\n</SOURCES>\n
 
@@ -96,7 +94,7 @@ export async function streamAsk(
   onChunk: (chunk: string) => void,
   onSources: (sources: Source[]) => void,
   onFollowUps: (followUps: string[]) => void,
-  onConversationId: (id: string) => void
+  onConversationId: (id: string) => void,
 ): Promise<void> {
   const res = await fetch(`${API_BASE}/ask`, {
     method: "POST",
@@ -118,7 +116,7 @@ export async function streamFollowup(
   query: string,
   onChunk: (chunk: string) => void,
   onSources: (sources: Source[]) => void,
-  onFollowUps: (followUps: string[]) => void
+  onFollowUps: (followUps: string[]) => void,
 ): Promise<void> {
   const res = await fetch(`${API_BASE}/ask/followup`, {
     method: "POST",
@@ -140,14 +138,14 @@ async function readStream(
   onChunk: (chunk: string) => void,
   onSources: (sources: Source[]) => void,
   onFollowUps: (followUps: string[]) => void,
-  onConversationId: (id: string) => void
+  onConversationId: (id: string) => void,
 ) {
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let sourcesReceived = false;
   let answerDone = false;
-  let convIdSent = false; 
+  let convIdSent = false;
 
   while (true) {
     const { done, value } = await reader.read();
@@ -164,12 +162,15 @@ async function readStream(
 
         if (rest && rest.includes("\n</SOURCES>\n")) {
           const [sourcesJson, after] = rest.split("\n</SOURCES>\n");
-          try { onSources(JSON.parse(sourcesJson.trim())); }
-          catch { onSources([]); }
+          try {
+            onSources(JSON.parse(sourcesJson.trim()));
+          } catch {
+            onSources([]);
+          }
           sourcesReceived = true;
 
           const convMatch = (after || "").match(/<CONV_ID>(.+?)<\/CONV_ID>/);
-          if (convMatch && !convIdSent) { 
+          if (convMatch && !convIdSent) {
             convIdSent = true;
             onConversationId(convMatch[1]);
           }
@@ -179,8 +180,6 @@ async function readStream(
         onChunk(answer);
       }
     }
-
-    // ← ADD !convIdSent here too
     if (sourcesReceived && !convIdSent && buffer.includes("<CONV_ID>")) {
       const convMatch = buffer.match(/<CONV_ID>(.+?)<\/CONV_ID>/);
       if (convMatch) {

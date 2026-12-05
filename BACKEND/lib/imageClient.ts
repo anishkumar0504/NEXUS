@@ -1,8 +1,8 @@
-// lib/imageClient.ts
 import { randomUUID } from "crypto";
 import { uploadToS3 } from "./s3Client.js";
 
-const HF_MODEL = process.env.HF_IMAGE_MODEL ?? "black-forest-labs/FLUX.1-schnell";
+const HF_MODEL =
+  process.env.HF_IMAGE_MODEL ?? "black-forest-labs/FLUX.1-schnell";
 const POLLINATIONS_URL = "https://image.pollinations.ai/prompt";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -26,12 +26,7 @@ function extFromType(type: string): string {
   return "png";
 }
 
-// ── Hugging Face (Inference Providers router) ─────────────────────────────
-// Needs: npm i @huggingface/inference and HF_API_KEY in .env
-// (token with Inference Providers permission; routed calls use HF credits).
 async function generateWithHF(prompt: string): Promise<ImageData> {
-  console.log("[image] Trying Hugging Face...");
-
   // read at call time so dotenv has already loaded
   const token = process.env.HF_API_KEY;
   if (!token) throw new Error("HF_API_KEY is not set");
@@ -46,11 +41,11 @@ async function generateWithHF(prompt: string): Promise<ImageData> {
   } as any)) as any;
 
   const buffer = Buffer.from(await blob.arrayBuffer());
-  if (buffer.length < 1000) throw new Error("HF returned an empty/invalid image");
+  if (buffer.length < 1000)
+    throw new Error("HF returned an empty/invalid image");
   return { buffer, ext: extFromType(blob.type ?? "") };
 }
 
-// ── Pollinations ──────────────────────────────────────────────────────────
 // Free tier = 1 image / 45s per IP and answers 402 FREE_LIMIT when exceeded.
 // Calls are queued one at a time, and the "Retry after Ns" hint is honored.
 let pollQueue: Promise<unknown> = Promise.resolve();
@@ -62,8 +57,6 @@ function generateWithPollinations(prompt: string): Promise<ImageData> {
 }
 
 async function pollinationsOnce(prompt: string): Promise<ImageData> {
-  console.log("[image] Trying Pollinations...");
-
   const url =
     `${POLLINATIONS_URL}/${encodeURIComponent(prompt)}` +
     `?width=1024&height=1024&seed=${Math.floor(Math.random() * 2_000_000_000)}`;
@@ -76,7 +69,6 @@ async function pollinationsOnce(prompt: string): Promise<ImageData> {
       const m = body.match(/Retry after (\d+)s/i);
       const waitMs = ((m ? parseInt(m[1], 10) : 45) + 1) * 1000;
       if (attempt < 2 && waitMs <= 60_000) {
-        console.warn(`[image] Pollinations rate limited, waiting ${waitMs / 1000}s...`);
         await sleep(waitMs);
         continue;
       }
@@ -94,36 +86,28 @@ async function pollinationsOnce(prompt: string): Promise<ImageData> {
       throw new Error(`Pollinations returned non-image (${type}): ${body}`);
     }
 
-    return { buffer: Buffer.from(await res.arrayBuffer()), ext: extFromType(type) };
+    return {
+      buffer: Buffer.from(await res.arrayBuffer()),
+      ext: extFromType(type),
+    };
   }
 
   throw new Error("Pollinations rate limited");
 }
 
-// ── Public API ────────────────────────────────────────────────────────────
 export async function generateImage(rawPrompt: string): Promise<string> {
   const prompt = cleanPrompt(rawPrompt);
-  console.log("[image] Starting generation, prompt length:", rawPrompt.length, "->", prompt.length);
 
   if (!prompt) throw new Error("Image prompt is empty");
 
   let image: ImageData;
-  const errors: string[] = [];
 
   try {
     image = await generateWithHF(prompt);
-    console.log("[image] HF success");
-  } catch (hfErr: any) {
-    console.warn("[image] HF failed:", hfErr.message);
-    errors.push(`HF: ${hfErr.message}`);
-
+  } catch {
     try {
       image = await generateWithPollinations(prompt);
-      console.log("[image] Pollinations success");
-    } catch (pollErr: any) {
-      console.error("[image] Pollinations also failed:", pollErr.message);
-      errors.push(`Pollinations: ${pollErr.message}`);
-      console.error("[image] All providers failed ->", errors.join(" | "));
+    } catch {
       throw new Error("All image generation services failed");
     }
   }

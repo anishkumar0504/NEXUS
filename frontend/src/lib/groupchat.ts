@@ -1,5 +1,3 @@
-// src/lib/groupchat.ts
-
 import { BACKEND_URL } from "./config";
 
 const API_BASE = `${BACKEND_URL}/groups`;
@@ -42,14 +40,15 @@ export interface GroupMessage {
     email: string;
     provider: string;
   } | null;
- agent?: {
+  agent?: {
     id: string;
     name: string;
   } | null;
-  // ADD THESE:
-  jobId?: string;      
-  isComplete?: boolean; 
-  tempId?: string;     
+
+  jobId?: string;
+  isComplete?: boolean;
+  tempId?: string | null;
+  pending?: boolean;
 }
 
 export interface GroupChat {
@@ -66,8 +65,6 @@ function getHeaders(token: string) {
   };
 }
 
-// ── Group Chats ────────────────────────────────────────────────
-
 export async function getGroupChats(token: string): Promise<GroupChat[]> {
   // NOTE: Ensure you have a GET /groups route on your backend that returns { groups: [] }
   const res = await fetch(`${API_BASE}`, {
@@ -80,7 +77,7 @@ export async function getGroupChats(token: string): Promise<GroupChat[]> {
 
 export async function getGroupChat(
   token: string,
-  groupId: string
+  groupId: string,
 ): Promise<GroupChat> {
   const res = await fetch(`${API_BASE}/${groupId}`, {
     headers: getHeaders(token),
@@ -92,7 +89,7 @@ export async function getGroupChat(
 
 export async function createGroupChat(
   token: string,
-  name: string
+  name: string,
 ): Promise<GroupChat> {
   const res = await fetch(`${API_BASE}`, {
     method: "POST",
@@ -107,7 +104,7 @@ export async function createGroupChat(
 // If you don't have a delete route yet, you can comment this out or implement it later
 export async function deleteGroupChat(
   token: string,
-  groupId: string
+  groupId: string,
 ): Promise<void> {
   // Assuming a DELETE /groups/:groupId route exists
   const res = await fetch(`${API_BASE}/${groupId}`, {
@@ -123,7 +120,7 @@ export async function deleteGroupChat(
  */
 export async function joinGroupChat(
   token: string,
-  groupId: string
+  groupId: string,
 ): Promise<{ message: string; groupId: string }> {
   const res = await fetch(`${API_BASE}/${groupId}/join`, {
     method: "POST",
@@ -137,11 +134,9 @@ export async function joinGroupChat(
   return data;
 }
 
-// ── Messages ────────────────────────────────────────────────
-
 export async function getGroupMessages(
   token: string,
-  groupId: string
+  groupId: string,
 ): Promise<GroupMessage[]> {
   const res = await fetch(`${API_BASE}/${groupId}/messages`, {
     headers: getHeaders(token),
@@ -155,14 +150,13 @@ export async function postGroupMessage(
   token: string,
   groupId: string,
   content: string,
-  tempId : string,
-    socketId?: string 
-
-): Promise<{ status: string; tempId: string }> {
+  tempId: string,
+  socketId?: string,
+): Promise<{ status: string; tempId: string; messageId?: string }> {
   const res = await fetch(`${API_BASE}/${groupId}/message`, {
     method: "POST",
     headers: getHeaders(token),
-    body: JSON.stringify({ content, tempId, socketId }), 
+    body: JSON.stringify({ content, tempId, socketId }),
   });
   if (!res.ok) {
     const error = await res.json();

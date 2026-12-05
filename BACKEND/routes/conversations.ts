@@ -1,13 +1,12 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/prisma.js";
-import { middleware } from "../middleware/middleware.js";
+import { requireAuth } from "../middleware/auth.js";
 
 const router = Router();
 
-// ─────────────────────────────────────────────
 // GET /conversations
-// ─────────────────────────────────────────────
-router.get("/", middleware, async (req, res) => {
+
+export async function listConversations(req: Request, res: Response) {
   try {
     const conversations = await prisma.conversation.findMany({
       where: { userId: req.userId },
@@ -22,15 +21,15 @@ router.get("/", middleware, async (req, res) => {
 
     res.json({ conversations });
   } catch (err) {
-    console.error(err);
     res.status(500).json({ error: "Failed to fetch conversations" });
   }
-});
+}
 
-// ─────────────────────────────────────────────
+router.get("/", requireAuth, listConversations);
+
 // GET /conversation/:conversationId
-// ─────────────────────────────────────────────
-router.get("/:conversationId", middleware, async (req, res) => {
+
+router.get("/:conversationId", requireAuth, async (req, res) => {
   try {
     const conversationId = req.params.conversationId as string;
 
@@ -49,15 +48,13 @@ router.get("/:conversationId", middleware, async (req, res) => {
 
     res.json({ conversation });
   } catch (err) {
-    console.error(err);
     res.status(500).json({ error: "Failed to fetch conversation" });
   }
 });
 
-// ─────────────────────────────────────────────
 // DELETE /conversation/:conversationId
-// ─────────────────────────────────────────────
-router.delete("/:conversationId", middleware, async (req, res) => {
+
+router.delete("/:conversationId", requireAuth, async (req, res) => {
   try {
     const conversationId = req.params.conversationId as string;
 
@@ -73,12 +70,13 @@ router.delete("/:conversationId", middleware, async (req, res) => {
       return res.status(403).json({ error: "Forbidden" });
     }
 
-    await prisma.message.deleteMany({ where: { conversationId } });
-    await prisma.conversation.delete({ where: { id: conversationId } });
+    await prisma.$transaction([
+      prisma.message.deleteMany({ where: { conversationId } }),
+      prisma.conversation.delete({ where: { id: conversationId } }),
+    ]);
 
     res.json({ message: "Deleted successfully" });
   } catch (err) {
-    console.error(err);
     res.status(500).json({ error: "Failed to delete conversation" });
   }
 });

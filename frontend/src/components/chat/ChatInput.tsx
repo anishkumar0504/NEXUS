@@ -1,4 +1,3 @@
-// src/components/chat/ChatInput.tsx
 import { useState, useRef, useCallback, useEffect } from "react";
 import { MentionDropdown } from "./MentionDropdown";
 
@@ -97,7 +96,10 @@ export function ChatInput({ connected, sending, onSend }: ChatInputProps) {
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (inputBarRef.current && !inputBarRef.current.contains(event.target as Node)) {
+      if (
+        inputBarRef.current &&
+        !inputBarRef.current.contains(event.target as Node)
+      ) {
         setMentionOpen(false);
         setMentionQuery(null);
       }
@@ -138,13 +140,22 @@ export function ChatInput({ connected, sending, onSend }: ChatInputProps) {
             disabled={!draft.trim() || !connected || sending}
             aria-label="Send"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" width="16" height="16">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              width="16"
+              height="16"
+            >
               <line x1="22" y1="2" x2="11" y2="13" />
               <polygon points="22 2 15 22 11 13 2 9 22 2" />
             </svg>
           </button>
         </div>
-        <p className="chat-input-hint">Enter to send · Shift+Enter for new line · @ to mention agent</p>
+        <p className="chat-input-hint">
+          Enter to send · Shift+Enter for new line · @ to mention agent
+        </p>
       </div>
     </div>
   );

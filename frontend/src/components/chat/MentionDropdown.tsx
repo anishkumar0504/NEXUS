@@ -1,4 +1,3 @@
-// src/components/chat/MentionDropdown.tsx
 import { useEffect, useState, useRef } from "react";
 import { ALL_AGENTS } from "./AgentConfig";
 
@@ -8,12 +7,16 @@ interface MentionDropdownProps {
   inputBarRef: React.RefObject<HTMLDivElement | null>;
 }
 
-export function MentionDropdown({ query, onSelect, inputBarRef }: MentionDropdownProps) {
+export function MentionDropdown({
+  query,
+  onSelect,
+  inputBarRef,
+}: MentionDropdownProps) {
   const [placement, setPlacement] = useState<"above" | "below">("above");
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const filtered = ALL_AGENTS.filter((a) =>
-    a.name.toLowerCase().includes(query.toLowerCase())
+    a.name.toLowerCase().includes(query.toLowerCase()),
   );
 
   useEffect(() => {
@@ -60,7 +63,14 @@ export function MentionDropdown({ query, onSelect, inputBarRef }: MentionDropdow
         WebkitOverflowScrolling: "touch",
       }}
     >
-      <div style={{ padding: "4px 12px 8px", fontSize: "0.7rem", color: "var(--text-3)", fontWeight: 600 }}>
+      <div
+        style={{
+          padding: "4px 12px 8px",
+          fontSize: "0.7rem",
+          color: "var(--text-3)",
+          fontWeight: 600,
+        }}
+      >
         AI Agents
       </div>
       {filtered.map((agent) => (
@@ -104,10 +114,24 @@ export function MentionDropdown({ query, onSelect, inputBarRef }: MentionDropdow
             {agent.icon}
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: "0.85rem", fontWeight: 500, color: "var(--text)" }}>
+            <div
+              style={{
+                fontSize: "0.85rem",
+                fontWeight: 500,
+                color: "var(--text)",
+              }}
+            >
               @{agent.name}
             </div>
-            <div style={{ fontSize: "0.72rem", color: "var(--text-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            <div
+              style={{
+                fontSize: "0.72rem",
+                color: "var(--text-3)",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
               {agent.description}
             </div>
           </div>

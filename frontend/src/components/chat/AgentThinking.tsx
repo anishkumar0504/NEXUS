@@ -1,4 +1,3 @@
-// src/components/chat/AgentThinking.tsx
 import { Avatar } from "./Avatar";
 
 interface AgentThinkingProps {
@@ -7,8 +6,20 @@ interface AgentThinkingProps {
 
 export function AgentThinking({ agentName }: AgentThinkingProps) {
   return (
-    <div style={{ display: "flex", alignItems: "flex-end", gap: 8, marginBottom: 2 }}>
-      <Avatar name={agentName || "agent"} agentName={agentName} isAgent size={32} />
+    <div
+      style={{
+        display: "flex",
+        alignItems: "flex-end",
+        gap: 8,
+        marginBottom: 2,
+      }}
+    >
+      <Avatar
+        name={agentName || "agent"}
+        agentName={agentName}
+        isAgent
+        size={32}
+      />
       <div
         style={{
           background: "rgba(99,102,241,0.10)",

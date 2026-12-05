@@ -13,8 +13,6 @@ interface PlanCardProps {
   onSendCustom?: (text: string) => void;
 }
 
-// ─── Parse plan content into body + options ─────────────────────────────────
-
 interface ParsedPlan {
   body: string[];
   options: string[];
@@ -46,14 +44,12 @@ function parsePlanContent(content: string): ParsedPlan {
       // blank line after options — stop
       break;
     } else if (!inOptions && line) {
-      body.push(rawLine); 
+      body.push(rawLine);
     }
   }
 
   return { body, options, hasCustom: true };
 }
-
-// ─── Sub-components ─────────────────────────────────────────────────────────
 
 function OptionButton({
   label,
@@ -76,7 +72,11 @@ function OptionButton({
     <motion.button
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.06, duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+      transition={{
+        delay: index * 0.06,
+        duration: 0.3,
+        ease: [0.22, 1, 0.36, 1],
+      }}
       whileHover={disabled ? {} : { scale: 1.01, y: -1 }}
       whileTap={disabled ? {} : { scale: 0.98 }}
       onClick={onClick}
@@ -92,12 +92,14 @@ function OptionButton({
         if (!disabled) {
           (e.currentTarget as HTMLElement).style.background = agentBg;
           (e.currentTarget as HTMLElement).style.borderColor = agentColor;
-          (e.currentTarget as HTMLElement).style.boxShadow = `0 0 20px ${agentColor}15`;
+          (e.currentTarget as HTMLElement).style.boxShadow =
+            `0 0 20px ${agentColor}15`;
         }
       }}
       onMouseLeave={(e) => {
         if (!disabled) {
-          (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.02)";
+          (e.currentTarget as HTMLElement).style.background =
+            "rgba(255,255,255,0.02)";
           (e.currentTarget as HTMLElement).style.borderColor = agentBorderColor;
           (e.currentTarget as HTMLElement).style.boxShadow = "none";
         }
@@ -117,12 +119,16 @@ function OptionButton({
         >
           {index + 1}
         </div>
-        <span className="text-[13px] sm:text-sm font-medium leading-snug">{label}</span>
+        <span className="text-[13px] sm:text-sm font-medium leading-snug">
+          {label}
+        </span>
       </div>
       {/* Hover glow line */}
       <div
         className="absolute bottom-0 left-4 right-4 h-px opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-        style={{ background: `linear-gradient(90deg, transparent, ${agentColor}, transparent)` }}
+        style={{
+          background: `linear-gradient(90deg, transparent, ${agentColor}, transparent)`,
+        }}
       />
     </motion.button>
   );
@@ -204,8 +210,6 @@ function CustomInput({
   );
 }
 
-// ─── Main component ─────────────────────────────────────────────────────────
-
 export function PlanCard({
   msg,
   currentUserId,
@@ -241,8 +245,6 @@ export function PlanCard({
     setSelected("skip");
     onSelectOption(`${mention} Proceed with your plan.`);
   }
-
-  // ─── Read-only view for other users ─────────────────────────────────────
   if (!isMyPlan) {
     return (
       <motion.div
@@ -270,15 +272,15 @@ export function PlanCard({
           </div>
           <div className="text-[13px] text-white/50 leading-relaxed">
             {body.map((line, i) => (
-              <p key={i} className="my-1">{line}</p>
+              <p key={i} className="my-1">
+                {line}
+              </p>
             ))}
           </div>
         </div>
       </motion.div>
     );
   }
-
-  // ─── Interactive view for the plan owner ──────────────────────────────────
   return (
     <motion.div
       initial={{ opacity: 0, y: 16, scale: 0.97 }}
@@ -407,9 +409,11 @@ export function PlanCard({
                              bg-transparent hover:bg-white/[0.02]"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center
+                    <div
+                      className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center
                                     text-[10px] sm:text-[11px] font-bold shrink-0
-                                    border border-white/[0.08] text-white/20">
+                                    border border-white/[0.08] text-white/20"
+                    >
                       ✎
                     </div>
                     Something else (custom)
@@ -439,7 +443,10 @@ export function PlanCard({
                   agentColor={agentConfig.color}
                   agentBorderColor={agentConfig.borderColor}
                   onSubmit={handleCustomSubmit}
-                  onBack={() => { setShowCustom(false); setSelected(null); }}
+                  onBack={() => {
+                    setShowCustom(false);
+                    setSelected(null);
+                  }}
                   agentName={agentName}
                 />
               </motion.div>
@@ -464,11 +471,14 @@ export function PlanCard({
                     boxShadow: `0 0 8px ${agentConfig.color}40`,
                   }}
                 />
-                <span className="text-[13px] sm:text-sm font-medium" style={{ color: agentConfig.color }}>
-{selected === "skip" 
-  ? "Proceeding with default plan..." 
-  : `Selected: ${selected.replace(/^@\w+\s*/, "")}`
-}                </span>
+                <span
+                  className="text-[13px] sm:text-sm font-medium"
+                  style={{ color: agentConfig.color }}
+                >
+                  {selected === "skip"
+                    ? "Proceeding with default plan..."
+                    : `Selected: ${selected.replace(/^@\w+\s*/, "")}`}{" "}
+                </span>
               </motion.div>
             )}
           </AnimatePresence>

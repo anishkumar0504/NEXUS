@@ -1,4 +1,3 @@
-// src/components/chat/index.ts
 export { ChatPage } from "./ChatPage";
 export { ChatHeader } from "./ChatHeader";
 export { MessageList } from "./MessageList";

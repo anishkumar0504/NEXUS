@@ -22,33 +22,22 @@ A Perplexity-style AI search engine backend built with **Node.js + Express + Typ
 ## Project Structure
 
 ```
-back/
-├── index.ts                  # Entry point — starts the server
-├── lib/
-│   ├── client.ts             # Supabase client instance
-│   ├── keepAlive.ts          # Cron job — keeps Supabase from pausing
-│   └── prisma.ts             # Prisma client instance
-├── middleware/
-│   └── middleware.ts         # Auth middleware (Supabase JWT verification)
-├── prisma/
-│   ├── migrations/           # DB migration history
-│   └── schema.prisma         # Database schema
-├── prompt/
-│   └── prompt.ts             # LLM prompt templates
-├── routes/
-│   ├── ask.ts                # POST /ask, POST /ask/followup
-│   └── conversations.ts      # GET/DELETE /conversation routes
+BACKEND/
+├── index.ts               # Starts the app, Socket.IO bridge, and BullMQ workers
 ├── server/
-│   └── server.ts             # Express app setup + route mounting
-├── tests/
-│   └── backend.test.ts       # Vitest test suite
-├── types/                    # Shared TypeScript types
-├── .env                      # Environment variables (never commit)
-├── .env.example              # Example env file
-├── package.json
-├── prisma.config.ts
-├── tsconfig.json
-└── vitest.config.ts
+│   ├── app.ts             # Express routes and error responses
+│   └── socketBridge.ts    # Authorized room subscriptions and Redis relay
+├── middleware/auth.ts     # Shared user authentication for HTTP and sockets
+├── routes/                # Search, conversation, and group chat endpoints
+├── controllers/           # Group chat request handlers
+├── workers/               # Message processing, agent jobs, and message persistence
+├── queues/                # BullMQ queue configuration
+├── redis/                 # Redis connections
+├── lib/                   # AI providers, research, Prisma, and Supabase clients
+├── prompt/                # Search prompt templates
+├── prisma/                # Database schema, migrations, and seed
+├── tests/                 # HTTP, Socket.IO, and chat reliability tests
+└── types/                 # Express request type augmentation
 ```
 
 ---

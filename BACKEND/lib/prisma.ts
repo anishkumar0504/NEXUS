@@ -1,7 +1,9 @@
-
-import "dotenv/config";
+import dotenv from "dotenv";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client.js";
+
+dotenv.config({ quiet: true });
+
 const connectionString = process.env.DATABASE_URL;
 
 if (!connectionString) {
