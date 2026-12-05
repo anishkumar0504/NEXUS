@@ -1,5 +1,4 @@
 import { Worker } from "bullmq";
-import { randomUUID } from "crypto";
 import { createBullConnection } from "./redis/redis.js";
 import { runMessagePipeline } from "./messagePipeline.js";
 import { agentQueue, MessageJobData } from "./queues/queues.js";
@@ -23,15 +22,16 @@ export const messageWorker = new Worker<MessageJobData>(
     // Only the user's own message can trigger an agent — avoids agents
     // re-triggering each other off of @mentions inside their own replies.
     if (senderType === "USER") {
-      const mentions = extractMentions(content);
+      const mentions = extractMentions(saved.content);
       for (const agentName of mentions) {
+        const invocationId = `agent-${saved.id}-${agentName}`;
         await agentQueue.add("dispatch-agent", {
           groupId,
           agentName,
-          prompt: content,
+          prompt: saved.content,
           triggeringUserId: userId!,
-          tempId: randomUUID(),
-        });
+          tempId: invocationId,
+        }, { jobId: invocationId });
       }
     }
 

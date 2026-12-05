@@ -49,7 +49,8 @@ export interface GroupMessage {
   // ADD THESE:
   jobId?: string;      
   isComplete?: boolean; 
-  tempId?: string;     
+  tempId?: string | null;
+  pending?: boolean;
 }
 
 export interface GroupChat {
@@ -158,7 +159,7 @@ export async function postGroupMessage(
   tempId : string,
     socketId?: string 
 
-): Promise<{ status: string; tempId: string }> {
+): Promise<{ status: string; tempId: string; messageId?: string }> {
   const res = await fetch(`${API_BASE}/${groupId}/message`, {
     method: "POST",
     headers: getHeaders(token),

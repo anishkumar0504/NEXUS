@@ -1,3 +1,4 @@
+import { messageId } from "./lib/messageId.js";
 // server/messagePipeline.ts
 import { prisma } from "./lib/prisma.js";
 import { redisCache } from "./redis/redis.js";
@@ -10,6 +11,7 @@ const BROADCAST_CHANNEL_PREFIX = "group-broadcast:";
 export interface PipelineMessage {
   tempId: string;
   groupId: string;
+  groupChatId?: string;
   content: string;
   senderType: "USER" | "AGENT" | "SYSTEM";
   userId?: string;
@@ -48,47 +50,59 @@ export async function broadcastMessage(message: PipelineMessage) {
   await redisCache.publish(channel, JSON.stringify(message));
 }
 
-export async function persistMessage(message: PipelineMessage) {
-  return prisma.groupMessage.create({
-    data: {
-      content: message.content,
-      groupChatId: message.groupId,
-      senderType: message.senderType,
-      userId: message.userId,
-      agentId: message.agentId,
-sources: message.sources ?? Prisma.DbNull,
-      triggeringUserId: message.triggeringUserId || null,
-    },
-  });
+async function persistMessage(id: string, message: PipelineMessage) {
+  try {
+    return await prisma.groupMessage.create({
+      data: {
+        id,
+        tempId: message.tempId,
+        content: message.content,
+        groupChatId: message.groupId,
+        senderType: message.senderType,
+        userId: message.userId,
+        agentId: message.agentId,
+        sources: message.sources ?? Prisma.DbNull,
+        triggeringUserId: message.triggeringUserId || null,
+      },
+    });
+  } catch (err) {
+    // A stalled job may overlap a retry. Use the record written by the first worker.
+    if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== "P2002") throw err;
+    return prisma.groupMessage.findUniqueOrThrow({ where: { id } });
+  }
 }
 
 export async function runMessagePipeline(message: PipelineMessage) {
-  // 1. Pending
-  await cacheMessage({ ...message, pending: true });
-  await broadcastMessage({ ...message, pending: true });
+  const id = messageId(message.groupId, message.senderType, message.tempId, message.userId);
+  let saved = await prisma.groupMessage.findUnique({ where: { id } });
 
-  // 2. Persist
-  const saved = await persistMessage(message);
+  if (!saved) {
+    const pending = { ...message, id, groupChatId: message.groupId, pending: true };
+    await cacheMessage(pending);
+    await broadcastMessage(pending);
+    saved = await persistMessage(id, message);
+  }
 
-  // 3. Fetch full record with relations for broadcast
-  const fullMessage = await prisma.groupMessage.findUnique({
-    where: { id: saved.id },
+  const fullMessage = await prisma.groupMessage.findUniqueOrThrow({
+    where: { id },
     include: { user: true, agent: true },
   });
 
-  // 4. Confirmed — include user/agent so frontend can render name/avatar
   const confirmed: PipelineMessage = {
     ...message,
-    id: saved.id,
+    id,
+    groupChatId: saved.groupChatId,
+    content: saved.content,
+    sources: saved.sources as PipelineMessage["sources"],
+    createdAt: saved.createdAt.toISOString(),
+    agentId: saved.agentId ?? undefined,
+    triggeringUserId: saved.triggeringUserId ?? undefined,
+    user: fullMessage.user,
+    agent: fullMessage.agent,
     pending: false,
-    user: fullMessage?.user ?? null,
-    agent: fullMessage?.agent ?? null,
-    triggeringUserId: message.triggeringUserId,
-sources: message.sources ?? null,
   };
 
   await cacheMessage(confirmed);
   await broadcastMessage(confirmed);
-
   return saved;
 }

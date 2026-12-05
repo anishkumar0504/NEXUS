@@ -9,6 +9,7 @@ import {
   type GroupMember,
   type GroupMessage,
 } from "../lib/groupchat";
+import { mergeGroupMessages } from "../lib/mergeGroupMessages";
 import { BACKEND_URL } from "../lib/config";
 
 const SOCKET_URL = BACKEND_URL;
@@ -47,6 +48,13 @@ export function useGroupChat(
   const currentUserIdRef = useRef(currentUserId);
   currentUserIdRef.current = currentUserId;
 
+  useEffect(() => {
+    setChat(null);
+    setMessages([]);
+    setSending(false);
+    setAgentThinking(false);
+  }, [groupChatId]);
+
   // ── Fetch initial chat data ──────────────────────────────────
   useEffect(() => {
     if (!groupChatId || !token) {
@@ -67,36 +75,7 @@ export function useGroupChat(
         if (cancelled) return;
         setChat(groupData);
 
-        // Merge: DB data is source of truth. Socket messages that arrived
-        // while loading are merged in, but pending optimistics (tempId as id)
-        // are replaced by their confirmed DB counterparts.
-        setMessages((prev) => {
-          if (prev.length === 0) return messagesData;
-
-          const byId = new Map<string, GroupMessage>();
-
-          // DB messages first (source of truth, have user/agent)
-          for (const m of messagesData) byId.set(m.id, m);
-
-          // Merge socket messages: skip if already in DB by real id,
-          // but also check if any pending message's tempId matches a DB message
-          for (const m of prev) {
-            const mTempId = (m as any).tempId;
-            // If this pending message's tempId matches a DB message's tempId,
-            // the DB version already replaced it — skip
-            const alreadyConfirmed = Array.from(byId.values()).some(
-              (dbm) => (dbm as any).tempId === mTempId
-            );
-            if (alreadyConfirmed) continue;
-
-            if (!byId.has(m.id)) byId.set(m.id, m);
-          }
-
-          return Array.from(byId.values()).sort(
-            (a, b) =>
-              new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-          );
-        });
+        setMessages((prev) => mergeGroupMessages(prev, messagesData));
       })
       .catch((err) => {
         if (cancelled) return;
@@ -121,38 +100,44 @@ export function useGroupChat(
     });
 
     socketRef.current = socket;
-setSocket(socket);
+    setSocket(socket);
+    let closed = false;
+
     socket.on("connect", () => {
-      setConnected(true);
-      socket.emit("join-group", groupChatId); 
+      const connectionId = socket.id;
+      socket.timeout(5000).emit(
+        "join-group",
+        groupChatId,
+        async (err: Error | null, result?: { ok: boolean; error?: string }) => {
+          if (closed || !socket.connected || socket.id !== connectionId) return;
+          if (err || !result?.ok) {
+            setError(result?.error || "Could not join live chat");
+            return;
+          }
+
+          setConnected(true);
+          setError(null);
+          try {
+            // Subscribe first, then catch up. Merge any events received during the fetch.
+            const history = await getGroupMessages(token, groupChatId);
+            if (!closed && socket.connected && socket.id === connectionId) {
+              setMessages((prev) => mergeGroupMessages(prev, history));
+            }
+          } catch (error) {
+            if (!closed && socket.connected && socket.id === connectionId) {
+              setError(error instanceof Error ? error.message : "Could not refresh chat history");
+            }
+          }
+        }
+      );
     });
 
     socket.on("disconnect", () => {
       setConnected(false);
     });
 
-    const handleMessage = (msg: GroupMessage & { tempId?: string }) => {
-      setMessages((prev) => {
-        // 1. Reconcile: if this confirmed message matches a pending optimistic
-        //    by tempId, replace the pending one (don't append).
-        const pendingIdx = prev.findIndex(
-          (m) => (m as any).tempId && (m as any).tempId === msg.tempId
-        );
-        if (pendingIdx !== -1) {
-          const next = [...prev];
-          next[pendingIdx] = msg;
-          return next;
-        }
-
-        // 2. Deduplicate by real id
-        if (prev.some((m) => m.id === msg.id)) return prev;
-
-        // 3. New message — append and sort
-        return [...prev, msg].sort(
-          (a, b) =>
-            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-        );
-      });
+    const handleMessage = (msg: GroupMessage) => {
+      setMessages((prev) => mergeGroupMessages(prev, [msg]));
 
       if (msg.senderType === "AGENT") {
         setAgentThinking(false);
@@ -164,9 +149,8 @@ setSocket(socket);
       }
     };
 
-socket.on("new-message", handleMessage);
-
-socket.on("group_message", handleMessage);  
+    socket.on("new-message", handleMessage);
+    socket.on("group_message", handleMessage);
 
     socket.on("member_joined", ({ member }: { member: GroupMember }) => {
       setChat((prev) => {
@@ -186,7 +170,8 @@ socket.on("group_message", handleMessage);
     });
 
     return () => {
-      socket.emit("leave-group", groupChatId); 
+      closed = true;
+      socket.emit("leave-group", groupChatId);
       socket.disconnect();
       socketRef.current = null;
       setSocket(null);
@@ -201,12 +186,12 @@ socket.on("group_message", handleMessage);
 
       const tempId = crypto.randomUUID();
     const socketId = socketRef.current?.id; 
-console.log("[sendMessage] socketId:", socketId);
 
       // Build optimistic message with tempId stored for reconciliation
       const optimisticMsg: GroupMessage & { tempId: string } = {
         id: tempId, 
         tempId,
+        pending: true,
         content: content.trim(),
         sources: null,
         groupChatId,
@@ -227,14 +212,22 @@ console.log("[sendMessage] socketId:", socketId);
       setSending(true);
 
       try {
-        await postGroupMessage(token, groupChatId, content.trim(),tempId, socketId);
+        const { messageId } = await postGroupMessage(token, groupChatId, content.trim(), tempId, socketId);
+        if (messageId) {
+          setMessages((prev) => {
+            const optimistic = prev.find((message) => message.id === tempId);
+            if (!optimistic) return prev;
+            const others = prev.filter((message) => message.id !== tempId);
+            return mergeGroupMessages(others, [{ ...optimistic, id: messageId }]);
+          });
+        }
         // Fallback: if socket event is delayed/missed, clear sending after 3s
         setTimeout(() => setSending(false), 3000);
       } catch (err: any) {
         setError(err.message || "Failed to send message");
         // Remove optimistic message on failure
         setMessages((prev) =>
-          prev.filter((m) => (m as any).tempId !== tempId)
+          prev.filter((m) => m.id !== tempId)
         );
         setSending(false);
       }

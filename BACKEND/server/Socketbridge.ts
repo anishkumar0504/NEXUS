@@ -1,5 +1,7 @@
 import { Server as HttpServer } from "http";
 import { Server as SocketIOServer } from "socket.io";
+import { authenticateUser } from "../middleware/middleware.js";
+import { prisma } from "../lib/prisma.js";
 import { redisSub } from "../redis/redis.js";
 
 let io: SocketIOServer;
@@ -9,12 +11,49 @@ export function initSocketBridge(httpServer: HttpServer) {
     cors: { origin: "*" }, // tighten for production
   });
 
+  io.use(async (socket, next) => {
+    const token = socket.handshake.auth?.token;
+    if (typeof token !== "string" || !token) {
+      return next(new Error("Authentication required"));
+    }
+
+    try {
+      const userId = await authenticateUser(token);
+      if (!userId) return next(new Error("Authentication required"));
+      socket.data.userId = userId;
+      next();
+    } catch (err) {
+      console.error("[socketBridge] Could not authenticate connection", err);
+      next(new Error("Authentication failed"));
+    }
+  });
+
   io.on("connection", (socket) => {
-    socket.on("join-group", (groupId: string) => {
-      socket.join(`group:${groupId}`);
+    type Reply = (result: { ok: boolean; error?: string }) => void;
+
+    socket.on("join-group", async (groupId: unknown, reply?: Reply) => {
+      const respond = typeof reply === "function" ? reply : () => {};
+      if (typeof groupId !== "string" || !groupId || groupId.length > 128) {
+        return respond({ ok: false, error: "Invalid group" });
+      }
+
+      try {
+        const member = await prisma.groupMember.findUnique({
+          where: { groupChatId_userId: { groupChatId: groupId, userId: socket.data.userId } },
+          select: { id: true },
+        });
+        if (!member) return respond({ ok: false, error: "Not a member of this group" });
+
+        if (!socket.connected) return;
+        await socket.join(`group:${groupId}`);
+        respond({ ok: true });
+      } catch (err) {
+        console.error("[socketBridge] Could not join group", err);
+        respond({ ok: false, error: "Could not join group" });
+      }
     });
-    socket.on("leave-group", (groupId: string) => {
-      socket.leave(`group:${groupId}`);
+    socket.on("leave-group", (groupId: unknown) => {
+      if (typeof groupId === "string") void socket.leave(`group:${groupId}`);
     });
   });
 

@@ -1,3 +1,4 @@
+import { messageId } from "./lib/messageId.js";
 import { Worker } from "bullmq";
 import { createBullConnection } from "./redis/redis.js";
 import { runMessagePipeline } from "./messagePipeline.js";
@@ -18,6 +19,20 @@ export const agentWorker = new Worker<AgentJobData>(
 
     if (!isValidAgentName(agentName)) {
       throw new Error(`Invalid agent name: ${agentName}. Must be one of: ${AGENT_NAMES.join(", ")}`);
+    }
+
+    const existing = await prisma.groupMessage.findUnique({
+      where: { id: messageId(groupId, "AGENT", tempId) },
+    });
+    if (existing) {
+      return runMessagePipeline({
+        tempId,
+        groupId,
+        content: existing.content,
+        senderType: "AGENT",
+        triggeringUserId,
+        createdAt: existing.createdAt.toISOString(),
+      });
     }
 
     let content: string;

@@ -1,47 +1,32 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-
-// ── Mock everything before any imports ─────────────────────────
-const mockGetUser = vi.fn();
-
-vi.mock("../lib/client.js", () => ({
-  supabase: { auth: { getUser: mockGetUser } },
-}));
-
-vi.mock("../lib/prisma.js", () => ({
-  prisma: mockPrisma,
-}));
-
-vi.mock("@tavily/core", () => ({
-  tavily: () => ({ search: mockTavilySearch }),
-}));
-
-vi.mock("@google/genai", () => ({
-  GoogleGenAI: class {
-    models = { generateContentStream: mockGenerateContentStream };
-  },
-}));
-
-vi.mock("dotenv", () => ({ default: { config: vi.fn() } }));
-
-// ── Mock functions ──────────────────────────────────────────────
-const mockTavilySearch = vi.fn();
-const mockGenerateContentStream = vi.fn();
-const mockPrisma = {
-  user: { findUnique: vi.fn(), create: vi.fn() },
-  conversation: {
-    findMany: vi.fn(),
-    findUnique: vi.fn(),
-    create: vi.fn(),
-    delete: vi.fn(),
-  },
-  message: { createMany: vi.fn(), deleteMany: vi.fn() },
-  searchCache: { findUnique: vi.fn(), upsert: vi.fn() },
-};
-
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from "vitest";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import request from "supertest";
-import express from "express";
-import cors from "cors";
-import { PROMPT_TEMPLATE, SYSTEM_PROMPT, FOLLOWUP_PROMPT_TEMPLATE } from "../prompt.js";
+import { io, type Socket } from "socket.io-client";
+import { app } from "../server/server.js";
+import { initSocketBridge } from "../server/Socketbridge.js";
+
+const { mockGetUser, mockPrisma, mockTavilySearch, mockGenerateContentStream } = vi.hoisted(() => ({
+  mockGetUser: vi.fn(),
+  mockPrisma: {
+    user: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
+    conversation: { findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), delete: vi.fn() },
+    message: { createMany: vi.fn(), deleteMany: vi.fn() },
+    groupMember: { findUnique: vi.fn() },
+    $transaction: vi.fn(),
+  },
+  mockTavilySearch: vi.fn(),
+  mockGenerateContentStream: vi.fn(),
+}));
+
+vi.mock("../lib/client.js", () => ({ supabase: { auth: { getUser: mockGetUser } } }));
+vi.mock("../lib/prisma.js", () => ({ prisma: mockPrisma }));
+vi.mock("@tavily/core", () => ({ tavily: () => ({ search: mockTavilySearch }) }));
+vi.mock("@google/genai", () => ({
+  GoogleGenAI: class { models = { generateContentStream: mockGenerateContentStream }; },
+}));
+vi.mock("../queues/queues.js", () => ({ messageQueue: { add: vi.fn() } }));
+vi.mock("../redis/redis.js", () => ({ redisSub: { psubscribe: vi.fn(), on: vi.fn() } }));
 
 // ── Constants ───────────────────────────────────────────────────
 const VALID_TOKEN = "valid-jwt-token";
@@ -85,202 +70,9 @@ function mockInvalidAuth() {
   });
 }
 
-// ── Rebuild middleware inline (uses the mocked supabase) ────────
-// We do NOT import the real middleware.ts — we recreate it here
-// so it picks up the mocked supabase.auth.getUser above.
-async function middleware(req: any, res: any, next: any) {
-  const token = req.headers.authorization?.replace("Bearer ", "");
-  if (!token) return res.status(401).json({ error: "No token provided" });
-
-  const { data, error } = await mockGetUser(token);
-  if (error || !data?.user) return res.status(401).json({ error: "Unauthorized" });
-
-  const supabaseUser = data.user;
-  let dbUser = await mockPrisma.user.findUnique({ where: { id: supabaseUser.id } });
-
-  if (!dbUser) {
-    const provider = supabaseUser.app_metadata?.provider === "github" ? "GitHub" : "Google";
-    const name = supabaseUser.user_metadata?.full_name || supabaseUser.email?.split("@")[0] || "Unknown";
-    dbUser = await mockPrisma.user.create({
-      data: { id: supabaseUser.id, name, email: supabaseUser.email, provider },
-    });
-  }
-
-  req.userId = supabaseUser.id;
-  next();
-}
-
-// ── Search cache helper ─────────────────────────────────────────
-const CACHE_TTL_MS = 60 * 60 * 1000;
-
-async function getSearchResults(query: string) {
-  const now = new Date();
-  const cached = await mockPrisma.searchCache.findUnique({ where: { query } });
-  if (cached && new Date(cached.expiresAt) > now) return cached.results as any[];
-
-  const res = await mockTavilySearch(query, { searchDepth: "advanced" });
-  const results = res.results;
-  const expiresAt = new Date(now.getTime() + CACHE_TTL_MS);
-  await mockPrisma.searchCache.upsert({
-    where: { query },
-    create: { query, results, expiresAt },
-    update: { results, expiresAt },
-  });
-  return results;
-}
-
-// ── Build Express app ───────────────────────────────────────────
-const app = express();
-app.use(cors());
-app.use(express.json());
-
-app.get("/conversations", middleware, async (req: any, res: any) => {
-  try {
-    const conversations = await mockPrisma.conversation.findMany({
-      where: { userId: req.userId },
-      orderBy: { createdAt: "desc" },
-      include: { messages: { orderBy: { createdAt: "asc" }, take: 1 } },
-    });
-    res.json({ conversations });
-  } catch {
-    res.status(500).json({ error: "Failed to fetch conversations" });
-  }
-});
-
-app.get("/conversation/:conversationId", middleware, async (req: any, res: any) => {
-  try {
-    const { conversationId } = req.params;
-    const conversation = await mockPrisma.conversation.findUnique({
-      where: { id: conversationId },
-      include: { messages: { orderBy: { createdAt: "asc" } } },
-    });
-    if (!conversation) return res.status(404).json({ error: "Conversation not found" });
-    if (conversation.userId !== req.userId) return res.status(403).json({ error: "Forbidden" });
-    res.json({ conversation });
-  } catch {
-    res.status(500).json({ error: "Failed to fetch conversation" });
-  }
-});
-
-app.post("/ask", middleware, async (req: any, res: any) => {
-  try {
-    const query: string = req.body.query;
-    if (!query || query.trim() === "") return res.status(400).json({ error: "Query is required" });
-
-    res.setHeader("Content-Type", "text/plain");
-    res.setHeader("Transfer-Encoding", "chunked");
-    res.setHeader("Cache-Control", "no-cache");
-
-    const webSearchResults = await getSearchResults(query.trim());
-    const prompt = PROMPT_TEMPLATE
-      .replace("{WEB_SEARCH_RESULTS}", JSON.stringify(webSearchResults))
-      .replace("{USER_QUERY}", query);
-
-    const stream = await mockGenerateContentStream({ model: "gemini-2.5-flash", contents: prompt, config: { systemInstruction: SYSTEM_PROMPT } });
-
-    let fullAnswer = "";
-    for await (const chunk of stream) {
-      const text = chunk.text ?? "";
-      fullAnswer += text;
-      res.write(text);
-    }
-
-    const sources = webSearchResults.map((r: any) => ({ url: r.url, title: r.title }));
-    res.write("\n<SOURCES>\n");
-    res.write(JSON.stringify(sources));
-    res.write("\n</SOURCES>\n");
-
-    const conversation = await mockPrisma.conversation.create({
-      data: {
-        title: query.slice(0, 100),
-        userId: req.userId,
-        messages: { create: [{ content: query, role: "USER" }, { content: fullAnswer, role: "ASSISTANT", sources }] },
-      },
-    });
-
-    res.write(`\n<CONV_ID>${conversation.id}</CONV_ID>\n`);
-    res.end();
-  } catch (err) {
-    if (!res.headersSent) res.status(500).json({ error: "Something went wrong" });
-    else { res.write("\n[Error occurred]"); res.end(); }
-  }
-});
-
-app.post("/ask/followup", middleware, async (req: any, res: any) => {
-  try {
-    const { conversationId, query } = req.body;
-    if (!conversationId || !query) return res.status(400).json({ error: "conversationId and query are required" });
-
-    const conversation = await mockPrisma.conversation.findUnique({
-      where: { id: conversationId },
-      include: { messages: { orderBy: { createdAt: "asc" } } },
-    });
-    if (!conversation) return res.status(404).json({ error: "Conversation not found" });
-    if (conversation.userId !== req.userId) return res.status(403).json({ error: "Forbidden" });
-
-    const webSearchResults = await getSearchResults(query.trim());
-    const historyText = conversation.messages
-      .map((m: any) => `${m.role === "USER" ? "User" : "Assistant"}: ${m.content}`)
-      .join("\n\n");
-
-    const prompt = FOLLOWUP_PROMPT_TEMPLATE
-      .replace("{CONVERSATION_HISTORY}", historyText)
-      .replace("{WEB_SEARCH_RESULTS}", JSON.stringify(webSearchResults))
-      .replace("{USER_QUERY}", query);
-
-    res.setHeader("Content-Type", "text/plain");
-    res.setHeader("Transfer-Encoding", "chunked");
-
-    const stream = await mockGenerateContentStream({ model: "gemini-2.5-flash", contents: prompt, config: { systemInstruction: SYSTEM_PROMPT } });
-
-    let fullAnswer = "";
-    for await (const chunk of stream) {
-      const text = chunk.text ?? "";
-      fullAnswer += text;
-      res.write(text);
-    }
-
-    const sources = webSearchResults.map((r: any) => ({ url: r.url, title: r.title }));
-    res.write("\n<SOURCES>\n");
-    res.write(JSON.stringify(sources));
-    res.write("\n</SOURCES>\n");
-    res.end();
-
-    await mockPrisma.message.createMany({
-      data: [
-        { content: query, role: "USER", conversationId },
-        { content: fullAnswer, role: "ASSISTANT", sources, conversationId },
-      ],
-    });
-  } catch (err) {
-    if (!res.headersSent) res.status(500).json({ error: "Something went wrong" });
-    else { res.write("\n[Error occurred]"); res.end(); }
-  }
-});
-
-app.delete("/conversation/:conversationId", middleware, async (req: any, res: any) => {
-  try {
-    const { conversationId } = req.params;
-    const conversation = await mockPrisma.conversation.findUnique({ where: { id: conversationId } });
-    if (!conversation) return res.status(404).json({ error: "Conversation not found" });
-    if (conversation.userId !== req.userId) return res.status(403).json({ error: "Forbidden" });
-    await mockPrisma.message.deleteMany({ where: { conversationId } });
-    await mockPrisma.conversation.delete({ where: { id: conversationId } });
-    res.json({ message: "Deleted successfully" });
-  } catch {
-    res.status(500).json({ error: "Failed to delete conversation" });
-  }
-});
-// ─────────────────────────────────────────────────────────────────────────────
-// TESTS
-// ─────────────────────────────────────────────────────────────────────────────
-
 beforeEach(() => {
-  vi.clearAllMocks();
-  // Default: no cache hit
-  mockPrisma.searchCache.findUnique.mockResolvedValue(null);
-  mockPrisma.searchCache.upsert.mockResolvedValue({});
-  // Default: Tavily returns fake results
+  vi.resetAllMocks();
+  mockPrisma.$transaction.mockImplementation((writes: Promise<unknown>[]) => Promise.all(writes));
   mockTavilySearch.mockResolvedValue({ results: FAKE_SEARCH_RESULTS });
 });
 
@@ -543,37 +335,30 @@ describe("POST /ask", () => {
     );
   });
 
-  it("uses cached search results and skips Tavily when cache is fresh", async () => {
-    // Set up a fresh cache hit
-    mockPrisma.searchCache.findUnique.mockResolvedValue({
-      query: "What is AI?",
-      results: FAKE_SEARCH_RESULTS,
-      expiresAt: new Date(Date.now() + 60 * 60 * 1000), // 1hr from now
-    });
-
-    await request(app)
-      .post("/ask")
-      .set("Authorization", `Bearer ${VALID_TOKEN}`)
-      .send({ query: "What is AI?" });
-
-    // Tavily should NOT have been called
-    expect(mockTavilySearch).not.toHaveBeenCalled();
+  it("fetches fresh sources when a query is repeated", async () => {
+    mockGenerateContentStream.mockImplementation(async () => fakeStream(["A fresh answer"]));
+    for (let i = 0; i < 2; i++) {
+      await request(app).post("/ask")
+        .set("Authorization", `Bearer ${VALID_TOKEN}`)
+        .send({ query: "What is AI?" })
+        .expect(200);
+    }
+    expect(mockTavilySearch).toHaveBeenCalledTimes(2);
   });
 
-  it("calls Tavily when cache is expired", async () => {
-    // Expired cache entry
-    mockPrisma.searchCache.findUnique.mockResolvedValue({
-      query: "What is AI?",
-      results: FAKE_SEARCH_RESULTS,
-      expiresAt: new Date(Date.now() - 1000), // expired 1 second ago
-    });
+  it("ends an interrupted stream with a safe error and saves no incomplete answer", async () => {
+    mockGenerateContentStream.mockResolvedValueOnce((async function* () {
+      yield { text: "A partial answer" };
+      throw new Error("Upstream disconnected");
+    })());
 
-    await request(app)
-      .post("/ask")
+    const response = await request(app).post("/ask")
       .set("Authorization", `Bearer ${VALID_TOKEN}`)
       .send({ query: "What is AI?" });
-
-    expect(mockTavilySearch).toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(response.text).toContain("A partial answer");
+    expect(response.text).toContain("[Error occurred]");
+    expect(mockPrisma.conversation.create).not.toHaveBeenCalled();
   });
 
   it("sources in the response are valid JSON array", async () => {
@@ -731,22 +516,16 @@ describe("DELETE /conversation/:conversationId", () => {
     expect(res.body.message).toBe("Deleted successfully");
   });
 
-  it("deletes messages before deleting the conversation", async () => {
-    mockPrisma.conversation.findUnique.mockResolvedValue({
-      id: CONV_ID,
-      userId: USER_ID,
-    });
-    mockPrisma.message.deleteMany.mockResolvedValue({ count: 3 });
-    mockPrisma.conversation.delete.mockResolvedValue({ id: CONV_ID });
+  it("passes both deletes to a single transaction", async () => {
+    mockPrisma.conversation.findUnique.mockResolvedValue({ id: CONV_ID, userId: USER_ID });
+    const deleteMessages = Promise.resolve({ count: 3 });
+    const deleteConversation = Promise.resolve({ id: CONV_ID });
+    mockPrisma.message.deleteMany.mockReturnValue(deleteMessages);
+    mockPrisma.conversation.delete.mockReturnValue(deleteConversation);
 
-    await request(app)
-      .delete(`/conversation/${CONV_ID}`)
-      .set("Authorization", `Bearer ${VALID_TOKEN}`);
-
-    // deleteMany should be called before delete
-    const deleteManyOrder = mockPrisma.message.deleteMany.mock.invocationCallOrder[0];
-    const deleteOrder = mockPrisma.conversation.delete.mock.invocationCallOrder[0];
-    expect(deleteManyOrder).toBeLessThan(deleteOrder);
+    await request(app).delete(`/conversation/${CONV_ID}`)
+      .set("Authorization", `Bearer ${VALID_TOKEN}`).expect(200);
+    expect(mockPrisma.$transaction).toHaveBeenCalledWith([deleteMessages, deleteConversation]);
   });
 
   it("returns 404 when conversation does not exist", async () => {
@@ -781,47 +560,71 @@ describe("DELETE /conversation/:conversationId", () => {
   });
 });
 
-// ── Search Cache ──────────────────────────────────────────────────────────────
 
-describe("Search Cache", () => {
-  beforeEach(() => {
-    mockValidAuth();
-    mockGenerateContentStream.mockResolvedValue(
-      fakeStream(["<ANSWER>Cached answer</ANSWER>"])
-    );
-    mockPrisma.conversation.create.mockResolvedValue({ id: CONV_ID });
+describe("Live group subscriptions", () => {
+  const server = createServer(app);
+  const bridge = initSocketBridge(server);
+  let address: string;
+
+  beforeAll(async () => {
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
 
-  it("upserts cache after a fresh Tavily call", async () => {
-    mockPrisma.searchCache.findUnique.mockResolvedValue(null); // no cache
+  afterAll(async () => { await bridge.close(); });
 
-    await request(app)
-      .post("/ask")
-      .set("Authorization", `Bearer ${VALID_TOKEN}`)
-      .send({ query: "fresh query" });
+  function connect(token?: string) {
+    return io(address, { auth: { token }, transports: ["websocket"], reconnection: false });
+  }
 
-    expect(mockPrisma.searchCache.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { query: "fresh query" },
-        create: expect.objectContaining({ query: "fresh query" }),
-        update: expect.objectContaining({ results: FAKE_SEARCH_RESULTS }),
-      })
-    );
-  });
-
-  it("does not upsert cache when a fresh cache hit exists", async () => {
-    mockPrisma.searchCache.findUnique.mockResolvedValue({
-      query: "cached query",
-      results: FAKE_SEARCH_RESULTS,
-      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+  function connected(client: Socket) {
+    return new Promise<void>((resolve, reject) => {
+      client.once("connect", resolve);
+      client.once("connect_error", reject);
     });
+  }
 
-    await request(app)
-      .post("/ask")
-      .set("Authorization", `Bearer ${VALID_TOKEN}`)
-      .send({ query: "cached query" });
+  it("rejects a socket without a token", async () => {
+    const client = connect();
+    try {
+      await expect(connected(client)).rejects.toThrow("Authentication required");
+      expect(mockGetUser).not.toHaveBeenCalled();
+    } finally {
+      client.disconnect();
+    }
+  });
 
-    expect(mockPrisma.searchCache.upsert).not.toHaveBeenCalled();
-    expect(mockTavilySearch).not.toHaveBeenCalled();
+  it("rejects an invalid Supabase token", async () => {
+    mockInvalidAuth();
+    const client = connect("invalid");
+    try {
+      await expect(connected(client)).rejects.toThrow("Authentication required");
+    } finally {
+      client.disconnect();
+    }
+  });
+
+  it("denies authenticated non-members and joins authenticated members using their app user ID", async () => {
+    mockValidAuth();
+    mockPrisma.user.findUnique.mockResolvedValue({ id: "legacy-db-id" });
+    mockPrisma.groupMember.findUnique.mockImplementation(({ where }) =>
+      Promise.resolve(where.groupChatId_userId.groupChatId === "member-group" ? { id: "member" } : null)
+    );
+    const client = connect(VALID_TOKEN);
+    try {
+      await connected(client);
+      const denied = await client.timeout(1000).emitWithAck("join-group", "other-group");
+      expect(denied).toEqual({ ok: false, error: "Not a member of this group" });
+      expect(bridge.sockets.adapter.rooms.has("group:other-group")).toBe(false);
+      const allowed = await client.timeout(1000).emitWithAck("join-group", "member-group");
+      expect(allowed).toEqual({ ok: true });
+      expect(mockPrisma.groupMember.findUnique).toHaveBeenCalledWith({
+        where: { groupChatId_userId: { groupChatId: "member-group", userId: "legacy-db-id" } },
+        select: { id: true },
+      });
+      expect(bridge.sockets.adapter.rooms.get("group:member-group")?.has(client.id!)).toBe(true);
+    } finally {
+      client.disconnect();
+    }
   });
 });

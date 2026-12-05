@@ -1,5 +1,6 @@
   import { createServer } from "http";
   import { app } from "./server/server.js";
+  import { startKeepAlive } from "./lib/keepAlive.js";
   import { initSocketBridge } from "./server/Socketbridge.js";
   import { messageWorker } from "./messageWorker.js";      
   import { agentWorker } from "./agentWorker.js";         
@@ -13,5 +14,6 @@
   initSocketBridge(httpServer);
 
   httpServer.listen(PORT, () => {
+    startKeepAlive();
     console.log(`Server running on http://localhost:${PORT}`);
   });

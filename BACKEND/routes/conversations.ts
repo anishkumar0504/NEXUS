@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { middleware } from "../middleware/middleware.js";
 
@@ -7,7 +7,7 @@ const router = Router();
 // ─────────────────────────────────────────────
 // GET /conversations
 // ─────────────────────────────────────────────
-router.get("/", middleware, async (req, res) => {
+export async function listConversations(req: Request, res: Response) {
   try {
     const conversations = await prisma.conversation.findMany({
       where: { userId: req.userId },
@@ -25,7 +25,9 @@ router.get("/", middleware, async (req, res) => {
     console.error(err);
     res.status(500).json({ error: "Failed to fetch conversations" });
   }
-});
+}
+
+router.get("/", middleware, listConversations);
 
 // ─────────────────────────────────────────────
 // GET /conversation/:conversationId
@@ -73,8 +75,10 @@ router.delete("/:conversationId", middleware, async (req, res) => {
       return res.status(403).json({ error: "Forbidden" });
     }
 
-    await prisma.message.deleteMany({ where: { conversationId } });
-    await prisma.conversation.delete({ where: { id: conversationId } });
+    await prisma.$transaction([
+      prisma.message.deleteMany({ where: { conversationId } }),
+      prisma.conversation.delete({ where: { id: conversationId } }),
+    ]);
 
     res.json({ message: "Deleted successfully" });
   } catch (err) {

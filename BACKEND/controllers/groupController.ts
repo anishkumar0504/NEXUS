@@ -1,3 +1,4 @@
+import { messageId } from "../lib/messageId.js";
 import { Request, Response } from "express";
 import { randomUUID } from "crypto";
 import { prisma } from "../lib/prisma.js";
@@ -151,7 +152,11 @@ export async function postMessage(req: Request, res: Response) {
   if (!member) return res.status(403).json({ error: "Not a member of this group" });
 
   const tempId = optionalString(req.body, "tempId") ?? randomUUID();
-  const socketId = optionalString(req.body, "socketId"); // ← ADD THIS
+  if (!tempId || tempId.length > 128) {
+    return res.status(400).json({ error: "Invalid temporary message ID" });
+  }
+  const socketId = optionalString(req.body, "socketId");
+  const id = messageId(groupId, "USER", tempId, userId);
 
   await messageQueue.add("ingest-message", {
     groupId,
@@ -159,10 +164,10 @@ export async function postMessage(req: Request, res: Response) {
     senderType: "USER",
     userId,
     tempId,
-    socketId, // ← ADD THIS
-  });
+    socketId,
+  }, { jobId: id });
 
-  res.status(202).json({ status: "queued", tempId });
+  res.status(202).json({ status: "queued", tempId, messageId: id });
 }
 
 export async function getMessages(req: Request, res: Response) {
